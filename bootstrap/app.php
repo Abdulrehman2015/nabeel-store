@@ -21,9 +21,30 @@ return Application::configure(basePath: dirname(__DIR__))
             'customer.verified' => EnsureCustomerEmailIsVerified::class,
         ]);
 
+        // Retry transient shared-hosting DB connection refusals before session/auth
+        $middleware->prependToGroup('web', \App\Http\Middleware\EnsureDatabaseConnectedMiddleware::class);
+
         // Security headers
         $middleware->append(\App\Http\Middleware\SecurityHeadersMiddleware::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $exceptions->render(function (\Illuminate\Database\QueryException $e, \Illuminate\Http\Request $request) {
+            $msg = $e->getMessage();
+            if (str_contains($msg, '2002') || str_contains($msg, 'Connection refused')) {
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Database server was momentarily busy. Please try again.',
+                    ], 503);
+                }
+
+                if ($request->isMethod('POST') || $request->isMethod('PUT') || $request->isMethod('PATCH')) {
+                    return redirect()->back()
+                        ->withInput($request->except(['password', 'password_confirmation']))
+                        ->with('error', 'Database connection was momentarily busy on the server. Your form data was preserved — please click Save again.');
+                }
+            }
+
+            return null;
+        });
     })->create();
