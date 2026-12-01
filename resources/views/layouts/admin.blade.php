@@ -358,6 +358,17 @@
                     </a>
                 @endunless
 
+                {{-- Live Local Time Clock --}}
+                <div 
+                    x-data="{ localTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) }" 
+                    x-init="setInterval(() => localTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }), 1000)" 
+                    class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 border border-slate-200/80 text-xs font-mono font-bold text-slate-700"
+                    title="Current Local Time"
+                >
+                    <span>🕐</span>
+                    <span x-text="localTime"></span>
+                </div>
+
                 {{-- Quick Add Product CTA --}}
                 <a 
                     href="{{ route('admin.products.create') }}" 
