@@ -3,194 +3,7 @@
 @section('title', 'Products Management')
 
 @section('content')
-<div class="space-y-6" x-data="{
-    importModal: false,
-    searchQuery: '{{ addslashes(request('search', '')) }}',
-    suggestions: [],
-    showSuggestions: false,
-    isSearching: false,
-    isLoadingTable: false,
-    selectedIndex: -1,
-    searchTimeout: null,
-
-    // POS-style Category Dropdown State
-    catDropdownOpen: false,
-    catSearch: '',
-    selectedCategory: '{{ request('category', '') }}',
-    totalProductsCount: {{ (int) ($stats['total'] ?? 0) }},
-    categoriesList: @js($categories->map(fn($c) => [
-        'id' => (string) $c->id,
-        'name' => $c->name,
-        'products_count' => (int) ($c->products_count ?? 0),
-        'image_url' => $c->image_url ?? null,
-    ])->values()),
-
-    get selectedCatObj() {
-        if (!this.selectedCategory) {
-            return { id: '', name: 'All Categories', products_count: this.totalProductsCount, image_url: null };
-        }
-        return this.categoriesList.find(c => String(c.id) === String(this.selectedCategory))
-            || { id: '', name: 'All Categories', products_count: this.totalProductsCount, image_url: null };
-    },
-
-    get filteredCatOptions() {
-        const q = (this.catSearch || '').trim().toLowerCase();
-        if (!q) return this.categoriesList;
-        return this.categoriesList.filter(c => c.name.toLowerCase().includes(q));
-    },
-
-    selectCategoryFilter(catId) {
-        this.selectedCategory = catId ? String(catId) : '';
-        this.catDropdownOpen = false;
-        this.catSearch = '';
-        this.$nextTick(() => this.loadTable());
-    },
-
-    // 1. Live suggestions dropdown
-    fetchSuggestions() {
-        clearTimeout(this.searchTimeout);
-        const q = (this.searchQuery || '').trim();
-        if (q.length < 1) {
-            this.suggestions = [];
-            this.showSuggestions = false;
-            return;
-        }
-        this.searchTimeout = setTimeout(async () => {
-            this.isSearching = true;
-            try {
-                const endpoint = '{{ route('admin.products.suggestions', [], false) }}?q=' + encodeURIComponent(q);
-                const res = await fetch(endpoint, {
-                    headers: { 'Accept': 'application/json' }
-                });
-                const data = await res.json();
-                if (data.success && Array.isArray(data.products)) {
-                    this.suggestions = data.products;
-                    this.showSuggestions = this.suggestions.length > 0;
-                    this.selectedIndex = -1;
-                } else {
-                    this.suggestions = [];
-                }
-            } catch (e) {
-                console.error('Products suggestions error:', e);
-            } finally {
-                this.isSearching = false;
-            }
-        }, 120);
-    },
-
-    // 2. Real-time AJAX load table without page reload
-    async loadTable(customUrl = null) {
-        this.isLoadingTable = true;
-        try {
-            let targetUrl;
-            if (customUrl) {
-                targetUrl = new URL(customUrl, window.location.origin);
-                targetUrl.protocol = window.location.protocol;
-            } else {
-                targetUrl = new URL('{{ route('admin.products.index', [], false) }}', window.location.origin);
-                const form = this.$refs.searchForm;
-                if (form) {
-                    const formData = new FormData(form);
-                    formData.set('search', (this.searchQuery || '').trim());
-                    for (const [k, v] of formData.entries()) {
-                        if (v && String(v).trim() !== '') {
-                            targetUrl.searchParams.set(k, String(v).trim());
-                        }
-                    }
-                }
-            }
-            targetUrl.searchParams.set('table_only', '1');
-
-            const res = await fetch(targetUrl.toString(), {
-                headers: {
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'Accept': 'text/html'
-                }
-            });
-
-            if (res.ok) {
-                const html = await res.text();
-                const container = document.getElementById('productsTableContainer');
-                if (container) {
-                    container.innerHTML = html;
-                }
-                // Sync URL bar in browser without page refresh
-                const displayUrl = new URL(targetUrl.toString());
-                displayUrl.searchParams.delete('table_only');
-                window.history.replaceState({}, '', displayUrl.pathname + (displayUrl.search || ''));
-            }
-        } catch (err) {
-            console.error('Failed to load products table:', err);
-        } finally {
-            this.isLoadingTable = false;
-        }
-    },
-
-    // 3. Select suggestion - Real-time update without page refresh
-    selectSuggestion(item) {
-        if (!item) return;
-        this.searchQuery = item.name;
-        this.showSuggestions = false;
-        const input = document.getElementById('catalogSearchInput') || document.querySelector('input[name=\'search\']');
-        if (input) {
-            input.value = item.name;
-        }
-        this.loadTable();
-    },
-
-    // 4. Press Enter in search input - Real-time update without page refresh
-    handleSearchEnter() {
-        if (this.showSuggestions && this.selectedIndex >= 0 && this.suggestions[this.selectedIndex]) {
-            this.selectSuggestion(this.suggestions[this.selectedIndex]);
-            return;
-        }
-        this.showSuggestions = false;
-        this.loadTable();
-    },
-
-    // 5. Cross (✕) Click - Real-time clear without page refresh
-    clearSearch() {
-        this.searchQuery = '';
-        this.suggestions = [];
-        this.showSuggestions = false;
-        const input = document.getElementById('catalogSearchInput') || document.querySelector('input[name=\'search\']');
-        if (input) {
-            input.value = '';
-            input.focus();
-        }
-        this.loadTable();
-    },
-
-    // 6. Reset all filters - Real-time without page refresh
-    resetAllFilters() {
-        this.searchQuery = '';
-        this.suggestions = [];
-        this.showSuggestions = false;
-        this.selectedCategory = '';
-        this.catSearch = '';
-        this.catDropdownOpen = false;
-        const form = this.$refs.searchForm;
-        if (form) {
-            form.reset();
-            const selects = form.querySelectorAll('select');
-            selects.forEach(s => s.value = '');
-        }
-        const input = document.getElementById('catalogSearchInput');
-        if (input) {
-            input.value = '';
-        }
-        this.loadTable('{{ route('admin.products.index', [], false) }}');
-    },
-
-    // 7. Handle pagination clicks via AJAX
-    handleTableClick(e) {
-        const link = e.target.closest('nav[role="navigation"] a, .pagination a, a[rel=\'prev\'], a[rel=\'next\'], a.page-link');
-        if (link && link.href) {
-            e.preventDefault();
-            this.loadTable(link.href);
-        }
-    }
-}">
+<div class="space-y-6" x-data="productsCatalogApp()">
 
     {{-- 1. Top Header with Breadcrumbs & Action Bar --}}
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
@@ -609,3 +422,198 @@
 
 </div>
 @endsection
+
+@push('scripts')
+<script>
+function productsCatalogApp() {
+    return {
+        importModal: false,
+        searchQuery: @json((string) request('search', '')),
+        suggestions: [],
+        showSuggestions: false,
+        isSearching: false,
+        isLoadingTable: false,
+        selectedIndex: -1,
+        searchTimeout: null,
+
+        // POS-style Category Dropdown State
+        catDropdownOpen: false,
+        catSearch: '',
+        selectedCategory: @json((string) request('category', '')),
+        totalProductsCount: {{ (int) ($stats['total'] ?? 0) }},
+        categoriesList: @json($categories->map(fn($c) => [
+            'id' => (string) $c->id,
+            'name' => $c->name,
+            'products_count' => (int) ($c->products_count ?? 0),
+            'image_url' => $c->image_url ?? null,
+        ])->values()),
+
+        get selectedCatObj() {
+            if (!this.selectedCategory) {
+                return { id: '', name: 'All Categories', products_count: this.totalProductsCount, image_url: null };
+            }
+            return this.categoriesList.find(c => String(c.id) === String(this.selectedCategory))
+                || { id: '', name: 'All Categories', products_count: this.totalProductsCount, image_url: null };
+        },
+
+        get filteredCatOptions() {
+            const q = (this.catSearch || '').trim().toLowerCase();
+            if (!q) return this.categoriesList;
+            return this.categoriesList.filter(c => c.name.toLowerCase().includes(q));
+        },
+
+        selectCategoryFilter(catId) {
+            this.selectedCategory = catId ? String(catId) : '';
+            this.catDropdownOpen = false;
+            this.catSearch = '';
+            this.$nextTick(() => this.loadTable());
+        },
+
+        // 1. Live suggestions dropdown
+        fetchSuggestions() {
+            clearTimeout(this.searchTimeout);
+            const q = (this.searchQuery || '').trim();
+            if (q.length < 1) {
+                this.suggestions = [];
+                this.showSuggestions = false;
+                return;
+            }
+            this.searchTimeout = setTimeout(async () => {
+                this.isSearching = true;
+                try {
+                    const endpoint = '{{ route('admin.products.suggestions', [], false) }}?q=' + encodeURIComponent(q);
+                    const res = await fetch(endpoint, {
+                        headers: { 'Accept': 'application/json' }
+                    });
+                    const data = await res.json();
+                    if (data.success && Array.isArray(data.products)) {
+                        this.suggestions = data.products;
+                        this.showSuggestions = this.suggestions.length > 0;
+                        this.selectedIndex = -1;
+                    } else {
+                        this.suggestions = [];
+                    }
+                } catch (e) {
+                    console.error('Products suggestions error:', e);
+                } finally {
+                    this.isSearching = false;
+                }
+            }, 120);
+        },
+
+        // 2. Real-time AJAX load table without page reload
+        async loadTable(customUrl = null) {
+            this.isLoadingTable = true;
+            try {
+                let targetUrl;
+                if (customUrl) {
+                    targetUrl = new URL(customUrl, window.location.origin);
+                    targetUrl.protocol = window.location.protocol;
+                } else {
+                    targetUrl = new URL('{{ route('admin.products.index', [], false) }}', window.location.origin);
+                    const form = this.$refs.searchForm;
+                    if (form) {
+                        const formData = new FormData(form);
+                        formData.set('search', (this.searchQuery || '').trim());
+                        for (const [k, v] of formData.entries()) {
+                            if (v && String(v).trim() !== '') {
+                                targetUrl.searchParams.set(k, String(v).trim());
+                            }
+                        }
+                    }
+                }
+                targetUrl.searchParams.set('table_only', '1');
+
+                const res = await fetch(targetUrl.toString(), {
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'text/html'
+                    }
+                });
+
+                if (res.ok) {
+                    const html = await res.text();
+                    const container = document.getElementById('productsTableContainer');
+                    if (container) {
+                        container.innerHTML = html;
+                    }
+                    // Sync URL bar in browser without page refresh
+                    const displayUrl = new URL(targetUrl.toString());
+                    displayUrl.searchParams.delete('table_only');
+                    window.history.replaceState({}, '', displayUrl.pathname + (displayUrl.search || ''));
+                }
+            } catch (err) {
+                console.error('Failed to load products table:', err);
+            } finally {
+                this.isLoadingTable = false;
+            }
+        },
+
+        // 3. Select suggestion - Real-time update without page refresh
+        selectSuggestion(item) {
+            if (!item) return;
+            this.searchQuery = item.name;
+            this.showSuggestions = false;
+            const input = document.getElementById('catalogSearchInput') || document.querySelector('input[name="search"]');
+            if (input) {
+                input.value = item.name;
+            }
+            this.loadTable();
+        },
+
+        // 4. Press Enter in search input - Real-time update without page refresh
+        handleSearchEnter() {
+            if (this.showSuggestions && this.selectedIndex >= 0 && this.suggestions[this.selectedIndex]) {
+                this.selectSuggestion(this.suggestions[this.selectedIndex]);
+                return;
+            }
+            this.showSuggestions = false;
+            this.loadTable();
+        },
+
+        // 5. Cross (✕) Click - Real-time clear without page refresh
+        clearSearch() {
+            this.searchQuery = '';
+            this.suggestions = [];
+            this.showSuggestions = false;
+            const input = document.getElementById('catalogSearchInput') || document.querySelector('input[name="search"]');
+            if (input) {
+                input.value = '';
+                input.focus();
+            }
+            this.loadTable();
+        },
+
+        // 6. Reset all filters - Real-time without page refresh
+        resetAllFilters() {
+            this.searchQuery = '';
+            this.suggestions = [];
+            this.showSuggestions = false;
+            this.selectedCategory = '';
+            this.catSearch = '';
+            this.catDropdownOpen = false;
+            const form = this.$refs.searchForm;
+            if (form) {
+                form.reset();
+                const selects = form.querySelectorAll('select');
+                selects.forEach(s => s.value = '');
+            }
+            const input = document.getElementById('catalogSearchInput');
+            if (input) {
+                input.value = '';
+            }
+            this.loadTable('{{ route('admin.products.index', [], false) }}');
+        },
+
+        // 7. Handle pagination clicks via AJAX
+        handleTableClick(e) {
+            const link = e.target.closest('nav[role="navigation"] a, .pagination a, a[rel="prev"], a[rel="next"], a.page-link');
+            if (link && link.href) {
+                e.preventDefault();
+                this.loadTable(link.href);
+            }
+        }
+    };
+}
+</script>
+@endpush
