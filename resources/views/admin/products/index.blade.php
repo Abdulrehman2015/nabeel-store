@@ -424,6 +424,14 @@
 @endsection
 
 @push('scripts')
+@php
+    $categoriesJsonData = $categories->map(fn($c) => [
+        'id' => (string) $c->id,
+        'name' => $c->name,
+        'products_count' => (int) ($c->products_count ?? 0),
+        'image_url' => $c->image_url ?? null,
+    ])->values();
+@endphp
 <script>
 function productsCatalogApp() {
     return {
@@ -441,12 +449,7 @@ function productsCatalogApp() {
         catSearch: '',
         selectedCategory: @json((string) request('category', '')),
         totalProductsCount: {{ (int) ($stats['total'] ?? 0) }},
-        categoriesList: @json($categories->map(fn($c) => [
-            'id' => (string) $c->id,
-            'name' => $c->name,
-            'products_count' => (int) ($c->products_count ?? 0),
-            'image_url' => $c->image_url ?? null,
-        ])->values()),
+        categoriesList: @json($categoriesJsonData),
 
         get selectedCatObj() {
             if (!this.selectedCategory) {
