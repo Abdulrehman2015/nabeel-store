@@ -2850,6 +2850,12 @@ function posApp() {
             this.updateClock();
             setInterval(() => this.updateClock(), 1000);
 
+            // Proactive POS session & CSRF keep-alive (prevents 419/timeout no matter how long POS stays open)
+            setInterval(() => this.keepPosSessionAlive(), 240000);
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) this.keepPosSessionAlive();
+            });
+
             // Load saved held baskets from local storage
             try {
                 const saved = localStorage.getItem('nj_pos_held_baskets');
@@ -3599,6 +3605,50 @@ function posApp() {
             this.customer = { id: null, name: 'Walk-in Customer', phone: '', email: '' };
         },
 
+        async keepPosSessionAlive() {
+            try {
+                const res = await fetch('{{ route("admin.csrf-refresh") }}', { headers: { 'Accept': 'application/json' } });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.token) {
+                        const meta = document.querySelector('meta[name="csrf-token"]');
+                        if (meta) meta.setAttribute('content', data.token);
+                        document.querySelectorAll('input[name="_token"]').forEach(el => el.value = data.token);
+                    }
+                }
+            } catch (e) {}
+        },
+
+        async posPostJson(url, payload) {
+            const doPost = async (token) => {
+                return await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': token,
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify(payload)
+                });
+            };
+
+            let csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
+            let res = await doPost(csrfToken);
+
+            if (res.status === 419) {
+                await this.keepPosSessionAlive();
+                csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || csrfToken;
+                res = await doPost(csrfToken);
+            }
+
+            if (res.status === 502 || res.status === 503) {
+                await new Promise(r => setTimeout(r, 700));
+                res = await doPost(csrfToken);
+            }
+
+            return res;
+        },
+
         async createQuickCustomer() {
             if (!this.newCustomer.name || !this.newCustomer.phone) {
                 alert('Please enter both customer name and phone.');
@@ -3606,14 +3656,7 @@ function posApp() {
             }
 
             try {
-                const res = await fetch('{{ route("admin.pos.customer") }}', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                    },
-                    body: JSON.stringify(this.newCustomer)
-                });
+                const res = await this.posPostJson('{{ route("admin.pos.customer") }}', this.newCustomer);
                 const data = await res.json();
                 if (data.success) {
                     this.customers.unshift(data.customer);
@@ -3787,15 +3830,7 @@ function posApp() {
             // Void database order on server so it doesn't double-count
             if (orderId) {
                 try {
-                    await fetch('{{ route("admin.pos.void-order") }}', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                            'Accept': 'application/json',
-                        },
-                        body: JSON.stringify({ order_id: orderId })
-                    });
+                    await this.posPostJson('{{ route("admin.pos.void-order") }}', { order_id: orderId });
                 } catch(e) {
                     console.warn('Could not void order on server:', e);
                 }
@@ -4052,19 +4087,11 @@ function posApp() {
             this.isProcessingReturn = true;
 
             try {
-                const res = await fetch(`{{ route('admin.pos.process-return') }}`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                        'Accept': 'application/json',
-                    },
-                    body: JSON.stringify({
-                        order_id: this.selectedReturnOrder.id,
-                        returns: returnItems,
-                        refund_method: this.returnRefundMethod,
-                        reason: this.returnReason || 'Customer Return & Restock'
-                    })
+                const res = await this.posPostJson(`{{ route('admin.pos.process-return') }}`, {
+                    order_id: this.selectedReturnOrder.id,
+                    returns: returnItems,
+                    refund_method: this.returnRefundMethod,
+                    reason: this.returnReason || 'Customer Return & Restock'
                 });
 
                 const data = await res.json();
@@ -4110,15 +4137,7 @@ function posApp() {
             }
 
             this.isAddingProduct = true;
-            fetch('{{ route('admin.pos.quick-product') }}', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify(this.newProduct)
-            })
+            this.posPostJson('{{ route('admin.pos.quick-product') }}', this.newProduct)
             .then(res => res.json())
             .then(data => {
                 if (data.success && data.product) {

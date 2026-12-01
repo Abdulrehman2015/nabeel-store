@@ -766,15 +766,9 @@ class AdminPosController extends Controller
             'pack_size' => $validated['pack_size'] ?? '',
             'sku' => $sku,
             'is_active' => true,
+            'purchase_price' => round((float) $validated['price'] * 0.70, 2),
+            'low_stock_threshold' => 10,
         ];
-
-        if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'purchase_price')) {
-            $productData['purchase_price'] = round($productData['price'] * 0.70, 2);
-        }
-
-        if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'low_stock_threshold')) {
-            $productData['low_stock_threshold'] = 10;
-        }
 
         $product = Product::create($productData);
         $product->load(['category', 'brand']);
