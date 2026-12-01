@@ -52,6 +52,7 @@
             let targetUrl;
             if (customUrl) {
                 targetUrl = new URL(customUrl, window.location.origin);
+                targetUrl.protocol = window.location.protocol;
             } else {
                 targetUrl = new URL('{{ route('admin.products.index', [], false) }}', window.location.origin);
                 const form = this.$refs.searchForm;
@@ -147,7 +148,7 @@
 
     // 7. Handle pagination clicks via AJAX
     handleTableClick(e) {
-        const link = e.target.closest('.pagination a, a[rel=\'prev\'], a[rel=\'next\'], a.page-link');
+        const link = e.target.closest('nav[role="navigation"] a, .pagination a, a[rel=\'prev\'], a[rel=\'next\'], a.page-link');
         if (link && link.href) {
             e.preventDefault();
             this.loadTable(link.href);

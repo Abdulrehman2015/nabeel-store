@@ -25,7 +25,8 @@ class AppServiceProvider extends ServiceProvider
 
         if (
             request()->header('x-forwarded-proto') === 'https' ||
-            request()->server('HTTP_X_FORWARDED_PROTO') === 'https'
+            request()->server('HTTP_X_FORWARDED_PROTO') === 'https' ||
+            str_contains(request()->getHost(), 'site.je')
         ) {
             URL::forceScheme('https');
         }

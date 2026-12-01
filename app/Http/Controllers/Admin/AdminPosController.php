@@ -39,11 +39,11 @@ class AdminPosController extends Controller
                     'pack_size' => $product->pack_size ?? '',
                     'unit_description' => $product->unit_description ?? '',
                     'price' => (float) $product->price,
-                    'sale_price' => $product->sale_price ? (float) $product->sale_price : null,
-                    'effective_price' => (float) ($product->sale_price ?? $product->price),
-                    'purchase_price' => (float) ($product->purchase_price !== null && (float) $product->purchase_price > 0 
-                        ? $product->purchase_price 
-                        : ($product->sale_price ?? $product->price)),
+                    'sale_price' => ($product->sale_price !== null && (float) $product->sale_price > 0) ? (float) $product->sale_price : null,
+                    'effective_price' => ($product->sale_price !== null && (float) $product->sale_price > 0) ? (float) $product->sale_price : (float) $product->price,
+                    'purchase_price' => ($product->purchase_price !== null && (float) $product->purchase_price > 0)
+                        ? (float) $product->purchase_price
+                        : (($product->sale_price !== null && (float) $product->sale_price > 0) ? (float) $product->sale_price : (float) $product->price),
                     'stock_quantity' => (int) $product->stock_quantity,
                     'has_custom_image' => !empty($product->featured_image),
                     'image_url' => $product->featured_image
@@ -863,8 +863,11 @@ class AdminPosController extends Controller
             'pack_size' => $product->pack_size ?? '',
             'unit_description' => $product->unit_description ?? '',
             'price' => (float) $product->price,
-            'sale_price' => $product->sale_price ? (float) $product->sale_price : null,
-            'effective_price' => (float) ($product->sale_price ?? $product->price),
+            'sale_price' => ($product->sale_price !== null && (float) $product->sale_price > 0) ? (float) $product->sale_price : null,
+            'effective_price' => ($product->sale_price !== null && (float) $product->sale_price > 0) ? (float) $product->sale_price : (float) $product->price,
+            'purchase_price' => ($product->purchase_price !== null && (float) $product->purchase_price > 0)
+                ? (float) $product->purchase_price
+                : (($product->sale_price !== null && (float) $product->sale_price > 0) ? (float) $product->sale_price : (float) $product->price),
             'stock_quantity' => (int) $product->stock_quantity,
             'is_active' => (bool) $product->is_active,
             'has_custom_image' => !empty($product->featured_image),
@@ -900,11 +903,11 @@ class AdminPosController extends Controller
                     'pack_size' => $product->pack_size ?? '',
                     'unit_description' => $product->unit_description ?? '',
                     'price' => (float) $product->price,
-                    'sale_price' => $product->sale_price ? (float) $product->sale_price : null,
-                    'effective_price' => (float) ($product->sale_price ?? $product->price),
-                    'purchase_price' => (float) ($product->purchase_price !== null && (float) $product->purchase_price > 0 
-                        ? $product->purchase_price 
-                        : ($product->sale_price ?? $product->price)),
+                    'sale_price' => ($product->sale_price !== null && (float) $product->sale_price > 0) ? (float) $product->sale_price : null,
+                    'effective_price' => ($product->sale_price !== null && (float) $product->sale_price > 0) ? (float) $product->sale_price : (float) $product->price,
+                    'purchase_price' => ($product->purchase_price !== null && (float) $product->purchase_price > 0)
+                        ? (float) $product->purchase_price
+                        : (($product->sale_price !== null && (float) $product->sale_price > 0) ? (float) $product->sale_price : (float) $product->price),
                     'stock_quantity' => (int) $product->stock_quantity,
                     'has_custom_image' => !empty($product->featured_image),
                     'image_url' => $product->featured_image

@@ -2719,8 +2719,8 @@ function posApp() {
         customers: @json($customers),
         staffMembersList: @json($staffMembers ?? ['N&I Mini Mart', 'Dispatch Staff']),
 
-        // POS Mode State ('store' = Retail Customer Sale, 'staff' = Internal Staff Consumption at Cost Price)
-        posMode: localStorage.getItem('pos_mode') || 'store',
+        // POS Mode State (Always default to 'store' retail selling price so staff cost mode never persists accidentally)
+        posMode: 'store',
         selectedStaffMembers: [ @json(auth()->user()->name ?? 'N&I Mini Mart') ],
         newStaffInput: '',
 
@@ -3386,7 +3386,7 @@ function posApp() {
         setPosMode(mode) {
             this.posMode = mode;
             try {
-                localStorage.setItem('pos_mode', mode);
+                localStorage.removeItem('pos_mode');
             } catch (e) {}
 
             if (mode === 'staff') {
