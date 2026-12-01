@@ -223,7 +223,10 @@
                                     <template x-if="selectedCatObj.image_url">
                                         <img :src="selectedCatObj.image_url" :alt="selectedCatObj.name" class="w-full h-full object-contain">
                                     </template>
-                                    <template x-if="!selectedCatObj.image_url">
+                                    <template x-if="!selectedCatObj.image_url && selectedCatObj.icon_html">
+                                        <div x-html="selectedCatObj.icon_html" class="w-4 h-4 flex items-center justify-center"></div>
+                                    </template>
+                                    <template x-if="!selectedCatObj.image_url && !selectedCatObj.icon_html">
                                         <span class="text-xs">🏷️</span>
                                     </template>
                                 </div>
@@ -299,7 +302,10 @@
                                             <template x-if="cat.image_url">
                                                 <img :src="cat.image_url" :alt="cat.name" class="w-full h-full object-contain">
                                             </template>
-                                            <template x-if="!cat.image_url">
+                                            <template x-if="!cat.image_url && cat.icon_html">
+                                                <div x-html="cat.icon_html" class="w-4 h-4 flex items-center justify-center"></div>
+                                            </template>
+                                            <template x-if="!cat.image_url && !cat.icon_html">
                                                 <span class="text-xs">🏷️</span>
                                             </template>
                                         </div>
@@ -429,7 +435,8 @@
         'id' => (string) $c->id,
         'name' => $c->name,
         'products_count' => (int) ($c->products_count ?? 0),
-        'image_url' => $c->image_url ?? null,
+        'image_url' => $c->display_image_url ?? $c->image_url ?? null,
+        'icon_html' => ($c->display_image_url ?? $c->image_url) ? null : $c->renderIcon('w-4 h-4', '#0284c7'),
     ])->values();
 @endphp
 <script>

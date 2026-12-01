@@ -68,6 +68,15 @@ class AdminProductController extends Controller
 
         $products = $query->latest('id')->paginate(15)->withQueryString();
         $categories = Category::withCount('products')->orderBy('name')->get();
+        $categoryFallbackProducts = Product::whereNotNull('featured_image')
+            ->where('featured_image', '!=', '')
+            ->orderByDesc('id')
+            ->get(['id', 'category_id', 'featured_image', 'name'])
+            ->unique('category_id')
+            ->keyBy('category_id');
+        foreach ($categories as $cat) {
+            $cat->display_image_url = $cat->image_url ?: ($categoryFallbackProducts->get($cat->id)?->image_url ?? null);
+        }
         $brands = Brand::orderBy('name')->get();
 
         $stats = [
