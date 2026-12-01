@@ -3668,15 +3668,51 @@ function posApp() {
                     notes: this.paymentReference ? 'Ref: ' + this.paymentReference : null,
                 };
 
-                const res = await fetch('{{ route("admin.pos.checkout") }}', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                        'Accept': 'application/json',
-                    },
-                    body: JSON.stringify(payload)
-                });
+                const sendCheckout = async (csrfToken) => {
+                    return await fetch('{{ route("admin.pos.checkout") }}', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken,
+                            'Accept': 'application/json',
+                        },
+                        body: JSON.stringify(payload)
+                    });
+                };
+
+                let csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
+                let res = await sendCheckout(csrfToken);
+
+                // Auto-recover from 419 CSRF mismatch (e.g. register left open)
+                if (res.status === 419) {
+                    try {
+                        const refreshRes = await fetch('{{ route("admin.csrf-refresh") }}', { headers: { 'Accept': 'application/json' } });
+                        if (refreshRes.ok) {
+                            const refreshData = await refreshRes.json();
+                            if (refreshData.token) {
+                                csrfToken = refreshData.token;
+                                const meta = document.querySelector('meta[name="csrf-token"]');
+                                if (meta) meta.setAttribute('content', csrfToken);
+                                res = await sendCheckout(csrfToken);
+                            }
+                        }
+                    } catch (err) {}
+                }
+
+                // Auto-retry once on transient 502/503 shared-hosting blip
+                if (res.status === 502 || res.status === 503) {
+                    await new Promise(r => setTimeout(r, 700));
+                    res = await sendCheckout(csrfToken);
+                }
+
+                const contentType = res.headers.get('content-type') || '';
+                if (!contentType.includes('application/json')) {
+                    const errMsg = res.status === 419
+                        ? 'Session expired. Please refresh the page and try again.'
+                        : `Server temporarily busy (HTTP ${res.status}). Please click Complete Sale again.`;
+                    alert(errMsg);
+                    return;
+                }
 
                 const data = await res.json();
 
