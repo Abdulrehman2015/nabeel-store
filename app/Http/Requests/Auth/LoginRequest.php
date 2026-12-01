@@ -50,6 +50,11 @@ class LoginRequest extends FormRequest
             ]);
         }
 
+        // Keep POS/admin staff logged in across idle periods and browser restarts
+        if (Auth::user()?->isStaff() && ! $this->boolean('remember')) {
+            Auth::login(Auth::user(), true);
+        }
+
         RateLimiter::clear($this->throttleKey());
     }
 

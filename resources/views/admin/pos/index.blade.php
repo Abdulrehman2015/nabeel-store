@@ -2855,6 +2855,8 @@ function posApp() {
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden) this.keepPosSessionAlive();
             });
+            window.addEventListener('focus', () => this.keepPosSessionAlive());
+            window.addEventListener('online', () => this.keepPosSessionAlive());
 
             // Load saved held baskets from local storage
             try {
@@ -3730,7 +3732,8 @@ function posApp() {
                 if (res.status === 419) {
                     try {
                         const refreshRes = await fetch('{{ route("admin.csrf-refresh") }}', { headers: { 'Accept': 'application/json' } });
-                        if (refreshRes.ok) {
+                        const refreshCt = refreshRes.headers.get('content-type') || '';
+                        if (refreshRes.ok && refreshCt.includes('application/json')) {
                             const refreshData = await refreshRes.json();
                             if (refreshData.token) {
                                 csrfToken = refreshData.token;
@@ -3738,6 +3741,9 @@ function posApp() {
                                 if (meta) meta.setAttribute('content', csrfToken);
                                 res = await sendCheckout(csrfToken);
                             }
+                        } else if (refreshRes.status === 401 || refreshRes.redirected) {
+                            alert('Your login session has expired. Please refresh the page and log in again.');
+                            return;
                         }
                     } catch (err) {}
                 }
@@ -3750,8 +3756,8 @@ function posApp() {
 
                 const contentType = res.headers.get('content-type') || '';
                 if (!contentType.includes('application/json')) {
-                    const errMsg = res.status === 419
-                        ? 'Session expired. Please refresh the page and try again.'
+                    const errMsg = res.status === 419 || res.status === 401 || res.redirected
+                        ? 'Your login session has expired. Please refresh the page and log in again.'
                         : `Server temporarily busy (HTTP ${res.status}). Please click Complete Sale again.`;
                     alert(errMsg);
                     return;

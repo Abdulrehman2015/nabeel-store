@@ -14,6 +14,14 @@ class AdminOnlyMiddleware
     public function handle(Request $request, Closure $next): Response
     {
         if (!auth()->check()) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Your session has expired. Please log in again.',
+                    'login_url' => route('login'),
+                ], 401);
+            }
+
             return redirect()->route('login');
         }
 
