@@ -13,6 +13,39 @@
     selectedIndex: -1,
     searchTimeout: null,
 
+    // POS-style Category Dropdown State
+    catDropdownOpen: false,
+    catSearch: '',
+    selectedCategory: '{{ request('category', '') }}',
+    totalProductsCount: {{ (int) ($stats['total'] ?? 0) }},
+    categoriesList: @js($categories->map(fn($c) => [
+        'id' => (string) $c->id,
+        'name' => $c->name,
+        'products_count' => (int) ($c->products_count ?? 0),
+        'image_url' => $c->image_url ?? null,
+    ])->values()),
+
+    get selectedCatObj() {
+        if (!this.selectedCategory) {
+            return { id: '', name: 'All Categories', products_count: this.totalProductsCount, image_url: null };
+        }
+        return this.categoriesList.find(c => String(c.id) === String(this.selectedCategory))
+            || { id: '', name: 'All Categories', products_count: this.totalProductsCount, image_url: null };
+    },
+
+    get filteredCatOptions() {
+        const q = (this.catSearch || '').trim().toLowerCase();
+        if (!q) return this.categoriesList;
+        return this.categoriesList.filter(c => c.name.toLowerCase().includes(q));
+    },
+
+    selectCategoryFilter(catId) {
+        this.selectedCategory = catId ? String(catId) : '';
+        this.catDropdownOpen = false;
+        this.catSearch = '';
+        this.$nextTick(() => this.loadTable());
+    },
+
     // 1. Live suggestions dropdown
     fetchSuggestions() {
         clearTimeout(this.searchTimeout);
@@ -133,6 +166,9 @@
         this.searchQuery = '';
         this.suggestions = [];
         this.showSuggestions = false;
+        this.selectedCategory = '';
+        this.catSearch = '';
+        this.catDropdownOpen = false;
         const form = this.$refs.searchForm;
         if (form) {
             form.reset();
@@ -353,16 +389,123 @@
                     </div>
                 </div>
 
-                {{-- Category Filter --}}
-                <div class="lg:col-span-3">
-                    <select name="category" @change="loadTable()" class="w-full text-xs py-2.5 px-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 bg-slate-50/50 text-slate-700">
-                        <option value="">All Categories ({{ $categories->count() }})</option>
-                        @foreach($categories as $cat)
-                            <option value="{{ $cat->id }}" {{ request('category') == $cat->id ? 'selected' : '' }}>
-                                {{ $cat->name }}
-                            </option>
-                        @endforeach
-                    </select>
+                {{-- POS-Style Category Filter Dropdown --}}
+                <div class="lg:col-span-3 relative" @click.outside="catDropdownOpen = false">
+                    <input type="hidden" name="category" :value="selectedCategory">
+                    <button 
+                        type="button" 
+                        @click="catDropdownOpen = !catDropdownOpen" 
+                        class="w-full h-[42px] px-3 bg-slate-50/50 hover:bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold transition flex items-center justify-between gap-2 shadow-2xs cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+                        :class="catDropdownOpen ? 'ring-2 ring-sky-500/20 border-sky-500 bg-white' : ''"
+                        title="Filter by Category"
+                    >
+                        <div class="flex items-center gap-2 min-w-0">
+                            <template x-if="!selectedCatObj.id">
+                                <div class="w-6 h-6 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center shrink-0 text-xs font-extrabold">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+                                </div>
+                            </template>
+                            <template x-if="selectedCatObj.id">
+                                <div class="w-6 h-6 rounded-lg bg-white border border-slate-200/80 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+                                    <template x-if="selectedCatObj.image_url">
+                                        <img :src="selectedCatObj.image_url" :alt="selectedCatObj.name" class="w-full h-full object-contain">
+                                    </template>
+                                    <template x-if="!selectedCatObj.image_url">
+                                        <span class="text-xs">🏷️</span>
+                                    </template>
+                                </div>
+                            </template>
+                            <span class="text-slate-900 font-bold truncate text-xs text-left" x-text="selectedCatObj.name"></span>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <span class="px-1.5 py-0.5 rounded-full bg-slate-200/70 text-slate-700 text-[10px] font-mono font-bold" x-text="selectedCatObj.products_count"></span>
+                            <svg class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200" :class="catDropdownOpen ? 'rotate-180 text-sky-600' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/>
+                            </svg>
+                        </div>
+                    </button>
+
+                    {{-- Floating Popover Menu --}}
+                    <div 
+                        x-show="catDropdownOpen" 
+                        x-cloak 
+                        x-transition:enter="transition ease-out duration-150" 
+                        x-transition:enter-start="opacity-0 translate-y-1 scale-98" 
+                        x-transition:enter-end="opacity-100 translate-y-0 scale-100" 
+                        x-transition:leave="transition ease-in duration-100" 
+                        x-transition:leave-start="opacity-100 translate-y-0 scale-100" 
+                        x-transition:leave-end="opacity-0 translate-y-1 scale-98" 
+                        class="absolute left-0 mt-1.5 w-full sm:w-80 bg-white rounded-2xl shadow-xl border border-slate-200/90 py-2 z-50 overflow-hidden"
+                    >
+                        <div class="px-2.5 pb-2 border-b border-slate-100">
+                            <div class="relative">
+                                <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                                <input 
+                                    type="text" 
+                                    x-model="catSearch" 
+                                    placeholder="Find category..." 
+                                    class="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 placeholder-slate-400 focus:bg-white focus:border-sky-500 focus:ring-1 focus:ring-sky-500/20 transition"
+                                    @click.stop
+                                >
+                            </div>
+                        </div>
+
+                        <div class="max-h-64 overflow-y-auto divide-y divide-slate-50 p-1 text-xs">
+                            <button 
+                                type="button" 
+                                @click="selectCategoryFilter('')" 
+                                class="w-full px-2.5 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer group"
+                                :class="!selectedCategory ? 'bg-sky-50/90 text-sky-900 font-extrabold ring-1 ring-sky-200' : 'hover:bg-slate-50 text-slate-700'"
+                            >
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <div class="w-7 h-7 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center shrink-0 text-xs font-extrabold">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+                                    </div>
+                                    <div>
+                                        <span class="block font-bold leading-tight">All Categories</span>
+                                        <span class="text-[10px] text-slate-400 block mt-0.5">Show all catalog products</span>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold" :class="!selectedCategory ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-600'" x-text="totalProductsCount"></span>
+                                    <template x-if="!selectedCategory">
+                                        <svg class="w-4 h-4 text-sky-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    </template>
+                                </div>
+                            </button>
+
+                            <template x-for="cat in filteredCatOptions" :key="cat.id">
+                                <button 
+                                    type="button" 
+                                    @click="selectCategoryFilter(cat.id)" 
+                                    class="w-full px-2.5 py-2 rounded-xl flex items-center justify-between text-left transition cursor-pointer group"
+                                    :class="String(selectedCategory) === String(cat.id) ? 'bg-sky-50/90 text-sky-900 font-extrabold ring-1 ring-sky-200' : 'hover:bg-slate-50 text-slate-700'"
+                                >
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        <div class="w-7 h-7 rounded-lg bg-slate-100 border border-slate-200/70 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+                                            <template x-if="cat.image_url">
+                                                <img :src="cat.image_url" :alt="cat.name" class="w-full h-full object-contain">
+                                            </template>
+                                            <template x-if="!cat.image_url">
+                                                <span class="text-xs">🏷️</span>
+                                            </template>
+                                        </div>
+                                        <span class="font-bold truncate" x-text="cat.name"></span>
+                                    </div>
+                                    <div class="flex items-center gap-1.5 shrink-0">
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold" :class="String(selectedCategory) === String(cat.id) ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-600'" x-text="cat.products_count"></span>
+                                        <template x-if="String(selectedCategory) === String(cat.id)">
+                                            <svg class="w-4 h-4 text-sky-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                        </template>
+                                    </div>
+                                </button>
+                            </template>
+
+                            <div x-show="filteredCatOptions.length === 0" class="py-4 text-center text-slate-400 text-xs">
+                                No categories found
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 {{-- Stock Status Filter --}}

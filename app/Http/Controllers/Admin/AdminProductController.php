@@ -67,7 +67,7 @@ class AdminProductController extends Controller
         }
 
         $products = $query->latest('id')->paginate(15)->withQueryString();
-        $categories = Category::orderBy('name')->get();
+        $categories = Category::withCount('products')->orderBy('name')->get();
         $brands = Brand::orderBy('name')->get();
 
         $stats = [
