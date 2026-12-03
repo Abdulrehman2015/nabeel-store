@@ -45,6 +45,10 @@ return new class extends Migration
     private function shiftTimestamps(int $hours): void
     {
         $driver = DB::getDriverName();
+        // Records created at or after 2026-12-03 18:23:00 were already written in Asia/Kuala_Lumpur (MYT).
+        // UTC on 2026-12-03 had only reached ~10:45 when this migration was authored, so < 18:23:00 cleanly
+        // isolates all legacy UTC records without double-shifting newly created MYT records.
+        $cutoff = '2026-12-03 18:23:00';
 
         foreach ($this->tables as $table => $columns) {
             if (!Schema::hasTable($table)) {
@@ -59,9 +63,9 @@ return new class extends Migration
 
                 if ($driver === 'sqlite') {
                     $sign = $hours >= 0 ? "+{$hours}" : "{$hours}";
-                    $updates[$column] = DB::raw("CASE WHEN `{$column}` IS NOT NULL THEN datetime(`{$column}`, '{$sign} hours') ELSE NULL END");
+                    $updates[$column] = DB::raw("CASE WHEN `{$column}` IS NOT NULL AND `{$column}` < '{$cutoff}' THEN datetime(`{$column}`, '{$sign} hours') ELSE `{$column}` END");
                 } else {
-                    $updates[$column] = DB::raw("CASE WHEN `{$column}` IS NOT NULL THEN DATE_ADD(`{$column}`, INTERVAL {$hours} HOUR) ELSE NULL END");
+                    $updates[$column] = DB::raw("CASE WHEN `{$column}` IS NOT NULL AND `{$column}` < '{$cutoff}' THEN DATE_ADD(`{$column}`, INTERVAL {$hours} HOUR) ELSE `{$column}` END");
                 }
             }
 
