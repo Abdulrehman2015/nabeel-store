@@ -162,9 +162,12 @@ Route::middleware(['auth', 'customer.verified'])->group(function () {
 // Web Migration Runner (For shared hosting environments without SSH access)
 Route::get('/run-migrations', function () {
     try {
+        \Illuminate\Support\Facades\Artisan::call('config:clear');
+        \Illuminate\Support\Facades\Artisan::call('view:clear');
         \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
         $output = \Illuminate\Support\Facades\Artisan::output();
-        return response("<h2>All Migrations Executed Successfully!</h2><pre style='background:#f4f4f4;padding:15px;border-radius:8px;'>{$output}</pre>", 200);
+        $tz = config('app.timezone') . ' (' . now()->format('d M Y h:i:s A') . ')';
+        return response("<h2>All Migrations Executed Successfully!</h2><p>Active Timezone: <strong>{$tz}</strong></p><pre style='background:#f4f4f4;padding:15px;border-radius:8px;'>{$output}</pre>", 200);
     } catch (\Throwable $e) {
         return response("<h2>Migration execution notice:</h2><pre style='background:#f4f4f4;padding:15px;border-radius:8px;color:red;'>{$e->getMessage()}</pre>", 200);
     }
