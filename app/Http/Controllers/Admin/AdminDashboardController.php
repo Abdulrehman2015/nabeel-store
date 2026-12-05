@@ -55,10 +55,10 @@ class AdminDashboardController extends Controller
         $startDateInput = $startDate->format('Y-m-d');
         $endDateInput = $endDate->format('Y-m-d');
 
-        // Key Metrics (strictly in Malaysia timezone Asia/Kuala_Lumpur for selected date/range)
-        $todayOrdersCount = Order::whereBetween('created_at', [$rangeStart, $rangeEnd])->count();
+        // Key Metrics (strictly in Malaysia timezone Asia/Kuala_Lumpur, excluding Staff POS consumption)
+        $todayOrdersCount = Order::excludeStaffConsumption()->whereBetween('created_at', [$rangeStart, $rangeEnd])->count();
         $validStatuses = ['confirmed', 'processing', 'out_for_delivery', 'delivered'];
-        $todayRevenue = Order::whereBetween('created_at', [$rangeStart, $rangeEnd])
+        $todayRevenue = Order::excludeStaffConsumption()->whereBetween('created_at', [$rangeStart, $rangeEnd])
             ->whereIn('order_status', $validStatuses)
             ->sum('grand_total');
 
@@ -67,11 +67,16 @@ class AdminDashboardController extends Controller
         $itemCostSql = $hasPurchasePrice ? 'COALESCE(products.purchase_price, products.price * 0.70, 0)' : 'COALESCE(products.price * 0.70, 0)';
         $inventoryCostSql = $hasPurchasePrice ? 'COALESCE(purchase_price, price * 0.70, 0)' : 'COALESCE(price * 0.70, 0)';
 
-        // Sales Profit Engine: Sale Product Price - Purchase Product Price = Profit
+        // Sales Profit Engine: Sale Product Price - Purchase Product Price = Profit (excluding Staff POS)
         $salesProfitQuery = \DB::table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->leftJoin('products', 'products.id', '=', 'order_items.product_id')
-            ->whereIn('orders.order_status', $validStatuses);
+            ->whereIn('orders.order_status', $validStatuses)
+            ->where(function ($q) {
+                $q->whereNull('orders.delivery_zone')
+                  ->orWhere('orders.delivery_zone', '!=', 'staff_consumption');
+            })
+            ->where('orders.order_number', 'NOT LIKE', 'STF-%');
 
         // Current month confirmed sales breakdown (Monthly Data in MYT)
         $monthStart = Carbon::now($tz)->startOfMonth();
@@ -116,11 +121,11 @@ class AdminDashboardController extends Controller
         $inventoryProfitMargin = $totalInventoryValue > 0 ? round(($potentialInventoryProfit / $totalInventoryValue) * 100, 1) : 0;
 
         $pendingPaymentsCount = $isFiltered
-            ? Order::whereBetween('created_at', [$rangeStart, $rangeEnd])->where('order_status', 'pending_payment_verification')->count()
-            : Order::where('order_status', 'pending_payment_verification')->count();
+            ? Order::excludeStaffConsumption()->whereBetween('created_at', [$rangeStart, $rangeEnd])->where('order_status', 'pending_payment_verification')->count()
+            : Order::excludeStaffConsumption()->where('order_status', 'pending_payment_verification')->count();
         $pendingOrdersCount = $isFiltered
-            ? Order::whereBetween('created_at', [$rangeStart, $rangeEnd])->whereIn('order_status', ['confirmed', 'processing'])->count()
-            : Order::whereIn('order_status', ['confirmed', 'processing'])->count();
+            ? Order::excludeStaffConsumption()->whereBetween('created_at', [$rangeStart, $rangeEnd])->whereIn('order_status', ['confirmed', 'processing'])->count()
+            : Order::excludeStaffConsumption()->whereIn('order_status', ['confirmed', 'processing'])->count();
 
         if ($request->ajax() || $request->wantsJson() || $request->boolean('ajax')) {
             return response()->json([
@@ -157,8 +162,8 @@ class AdminDashboardController extends Controller
             ->whereRaw($rawCondition)
             ->count();
 
-        // Recent Orders
-        $recentOrders = Order::with('items')
+        // Recent Orders (excluding Staff POS)
+        $recentOrders = Order::excludeStaffConsumption()->with('items')
             ->latest()
             ->take(8)
             ->get();
@@ -175,11 +180,11 @@ class AdminDashboardController extends Controller
             $dateStr = $date->format('M d');
             $chartDates[] = $dateStr;
 
-            $rev = Order::whereBetween('created_at', [$dayStart, $dayEnd])
+            $rev = Order::excludeStaffConsumption()->whereBetween('created_at', [$dayStart, $dayEnd])
                 ->whereIn('order_status', ['confirmed', 'processing', 'out_for_delivery', 'delivered'])
                 ->sum('grand_total');
 
-            $cnt = Order::whereBetween('created_at', [$dayStart, $dayEnd])->count();
+            $cnt = Order::excludeStaffConsumption()->whereBetween('created_at', [$dayStart, $dayEnd])->count();
 
             $chartRevenue[] = round($rev, 2);
             $chartOrders[] = $cnt;
@@ -190,15 +195,15 @@ class AdminDashboardController extends Controller
 
         // Wholesale fulfillment pipeline counts
         $pipelineCounts = [
-            'pending_verification' => Order::where('order_status', 'pending_payment_verification')->count(),
-            'confirmed' => Order::where('order_status', 'confirmed')->count(),
-            'processing' => Order::where('order_status', 'processing')->count(),
-            'out_for_delivery' => Order::where('order_status', 'out_for_delivery')->count(),
-            'delivered' => Order::where('order_status', 'delivered')->count(),
+            'pending_verification' => Order::excludeStaffConsumption()->where('order_status', 'pending_payment_verification')->count(),
+            'confirmed' => Order::excludeStaffConsumption()->where('order_status', 'confirmed')->count(),
+            'processing' => Order::excludeStaffConsumption()->where('order_status', 'processing')->count(),
+            'out_for_delivery' => Order::excludeStaffConsumption()->where('order_status', 'out_for_delivery')->count(),
+            'delivered' => Order::excludeStaffConsumption()->where('order_status', 'delivered')->count(),
         ];
 
         $totalActiveProducts = Product::where('is_active', true)->count();
-        $totalOrdersCount = Order::count();
+        $totalOrdersCount = Order::excludeStaffConsumption()->count();
 
         return view('admin.dashboard', compact(
             'isFiltered',

@@ -97,35 +97,44 @@
                 <div class="flex flex-wrap items-center gap-1.5">
                     <span class="text-xs font-bold text-slate-400 uppercase tracking-wider mr-1">Period:</span>
                     
-                    <a href="{{ route('admin.expenses.index', array_merge(request()->except(['period', 'month', 'page']), ['period' => 'this_month'])) }}" 
-                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition {{ $period === 'this_month' && !$customMonth ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
+                    <a href="{{ route('admin.expenses.index', array_merge(request()->except(['period', 'month', 'date', 'page']), ['period' => 'this_month'])) }}" 
+                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition {{ $period === 'this_month' && !$customMonth && !$customDate ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
                         This Month
                     </a>
 
-                    <a href="{{ route('admin.expenses.index', array_merge(request()->except(['period', 'month', 'page']), ['period' => 'today'])) }}" 
-                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition {{ $period === 'today' && !$customMonth ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
+                    <a href="{{ route('admin.expenses.index', array_merge(request()->except(['period', 'month', 'date', 'page']), ['period' => 'today'])) }}" 
+                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition {{ $period === 'today' && !$customMonth && !$customDate ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
                         Today
                     </a>
 
-                    <a href="{{ route('admin.expenses.index', array_merge(request()->except(['period', 'month', 'page']), ['period' => 'yesterday'])) }}" 
-                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition {{ $period === 'yesterday' && !$customMonth ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
+                    <a href="{{ route('admin.expenses.index', array_merge(request()->except(['period', 'month', 'date', 'page']), ['period' => 'yesterday'])) }}" 
+                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition {{ $period === 'yesterday' && !$customMonth && !$customDate ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
                         Yesterday
                     </a>
 
-                    <a href="{{ route('admin.expenses.index', array_merge(request()->except(['period', 'month', 'page']), ['period' => 'last_month'])) }}" 
-                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition {{ $period === 'last_month' && !$customMonth ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
+                    <a href="{{ route('admin.expenses.index', array_merge(request()->except(['period', 'month', 'date', 'page']), ['period' => 'last_month'])) }}" 
+                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition {{ $period === 'last_month' && !$customMonth && !$customDate ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
                         Last Month
                     </a>
 
-                    <a href="{{ route('admin.expenses.index', array_merge(request()->except(['period', 'month', 'page']), ['period' => 'all'])) }}" 
-                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition {{ $period === 'all' && !$customMonth ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
+                    <a href="{{ route('admin.expenses.index', array_merge(request()->except(['period', 'month', 'date', 'page']), ['period' => 'all'])) }}" 
+                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition {{ $period === 'all' && !$customMonth && !$customDate ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
                         All Time
                     </a>
                 </div>
 
-                {{-- Month Picker --}}
-                <div class="flex items-center gap-2 shrink-0">
-                    <span class="text-xs font-semibold text-slate-400">Specific Month:</span>
+                {{-- Daily Date & Month Pickers --}}
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <span class="text-xs font-semibold text-slate-400">Daily Date:</span>
+                    <input 
+                        type="date" 
+                        name="date" 
+                        value="{{ $customDate ?? '' }}" 
+                        onchange="this.form.submit()" 
+                        class="text-xs font-bold py-1.5 px-3 border border-slate-300 rounded-xl bg-slate-50/70 text-slate-700 hover:bg-white focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition cursor-pointer"
+                        title="Pick a specific day"
+                    >
+                    <span class="text-xs font-semibold text-slate-400">Month:</span>
                     <input 
                         type="month" 
                         name="month" 
@@ -180,7 +189,7 @@
                     <button type="submit" class="flex-1 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-2xs text-center">
                         Filter
                     </button>
-                    @if(request()->hasAny(['category', 'staff', 'search', 'month']) || ($period !== 'this_month' && !request('month')))
+                    @if(request()->hasAny(['category', 'staff', 'search', 'month', 'date']) || ($period !== 'this_month' && !request('month') && !request('date')))
                         <a href="{{ route('admin.expenses.index') }}" class="px-2.5 py-2 bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 text-xs font-bold rounded-xl border border-slate-200 transition text-center shrink-0" title="Reset all filters">
                             Reset
                         </a>
@@ -188,6 +197,58 @@
                 </div>
             </div>
         </form>
+    </div>
+
+    {{-- Daily & Monthly Breakdown Cards (At Purchase Price) --}}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {{-- Daily Breakdown for Active Month --}}
+        <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+                <span class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Daily Breakdown ({{ $activeMonthDate->format('M Y') }})</span>
+                <span class="text-[10px] font-bold text-slate-400">Purchase Price</span>
+            </div>
+            <div class="max-h-56 overflow-y-auto divide-y divide-slate-100">
+                @forelse($dailyBreakdown as $day)
+                    @php
+                        $dayStr = \Illuminate\Support\Carbon::parse($day->expense_date)->format('Y-m-d');
+                        $dayLabel = \Illuminate\Support\Carbon::parse($day->expense_date)->format('D, d M Y');
+                    @endphp
+                    <a href="{{ route('admin.expenses.index', ['date' => $dayStr]) }}" class="flex items-center justify-between px-4 py-2.5 text-xs hover:bg-sky-50/60 transition {{ $customDate === $dayStr ? 'bg-sky-50 font-bold' : '' }}">
+                        <div>
+                            <span class="font-bold text-slate-800">{{ $dayLabel }}</span>
+                            <span class="text-[10px] text-slate-400 ml-1.5">{{ (int) $day->total_qty }} units ({{ (int) $day->entries_count }} entries)</span>
+                        </div>
+                        <span class="font-black text-rose-600">RM {{ number_format((float) $day->total_spent, 2) }}</span>
+                    </a>
+                @empty
+                    <div class="px-4 py-6 text-center text-xs text-slate-400">No daily records in {{ $activeMonthDate->format('M Y') }}.</div>
+                @endforelse
+            </div>
+        </div>
+
+        {{-- Monthly Breakdown --}}
+        <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+                <span class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Monthly Summary (All Months)</span>
+                <span class="text-[10px] font-bold text-slate-400">Click to View</span>
+            </div>
+            <div class="max-h-56 overflow-y-auto divide-y divide-slate-100">
+                @forelse($monthlyBreakdown as $mRow)
+                    @php
+                        $mLabel = \Illuminate\Support\Carbon::createFromFormat('Y-m', $mRow->month_key)->format('F Y');
+                    @endphp
+                    <a href="{{ route('admin.expenses.index', ['month' => $mRow->month_key]) }}" class="flex items-center justify-between px-4 py-2.5 text-xs hover:bg-sky-50/60 transition {{ $customMonth === $mRow->month_key ? 'bg-sky-50 font-bold' : '' }}">
+                        <div>
+                            <span class="font-bold text-slate-800">{{ $mLabel }}</span>
+                            <span class="text-[10px] text-slate-400 ml-1.5">{{ (int) $mRow->total_qty }} units ({{ (int) $mRow->entries_count }} entries)</span>
+                        </div>
+                        <span class="font-black text-amber-700">RM {{ number_format((float) $mRow->total_spent, 2) }}</span>
+                    </a>
+                @empty
+                    <div class="px-4 py-6 text-center text-xs text-slate-400">No monthly records yet.</div>
+                @endforelse
+            </div>
+        </div>
     </div>
 
     {{-- Expense Feed & Top Items Grid --}}

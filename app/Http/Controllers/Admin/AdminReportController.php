@@ -215,7 +215,7 @@ class AdminReportController extends Controller
      */
     private function calculatePeriodKpis(Carbon $startDate, Carbon $endDate): array
     {
-        $ordersQuery = Order::whereNotIn('order_status', ['cancelled', 'refunded', 'returned', 'payment_rejected'])
+        $ordersQuery = Order::excludeStaffConsumption()->whereNotIn('order_status', ['cancelled', 'refunded', 'returned', 'payment_rejected'])
             ->whereBetween('created_at', [$startDate, $endDate]);
 
         $totalRevenue = (float) $ordersQuery->sum('grand_total');
@@ -231,6 +231,10 @@ class AdminReportController extends Controller
             ->join('orders', 'order_items.order_id', '=', 'orders.id')
             ->leftJoin('products', 'order_items.product_id', '=', 'products.id')
             ->whereNotIn('orders.order_status', ['cancelled', 'refunded', 'returned', 'payment_rejected'])
+            ->where(function ($q) {
+                $q->whereNull('orders.delivery_zone')->orWhere('orders.delivery_zone', '!=', 'staff_consumption');
+            })
+            ->where('orders.order_number', 'NOT LIKE', 'STF-%')
             ->whereBetween('orders.created_at', [$startDate, $endDate])
             ->select(
                 DB::raw('COALESCE(SUM(order_items.quantity), 0) as total_units_sold'),

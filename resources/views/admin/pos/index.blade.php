@@ -1428,16 +1428,26 @@
             {{-- Action Buttons --}}
             <div class="space-y-2.5 pt-2">
                 <div class="grid grid-cols-2 gap-3">
-                    <button 
-                        type="button" 
-                        @click="printReceiptAndNext(completedOrder.receipt_url)" 
-                        class="py-2.5 px-4 bg-sky-600 hover:bg-sky-500 active:scale-98 text-white rounded-xl text-xs font-bold shadow-md shadow-sky-600/20 flex items-center justify-center gap-1.5 transition cursor-pointer"
-                        title="Print Thermal Receipt (Enter)"
-                    >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                        <span>Print Receipt</span>
-                        <span class="text-[10px] text-sky-200 font-mono font-bold">(Enter)</span>
-                    </button>
+                    <template x-if="completedOrder.receipt_url">
+                        <button 
+                            type="button" 
+                            @click="printReceiptAndNext(completedOrder.receipt_url)" 
+                            class="py-2.5 px-4 bg-sky-600 hover:bg-sky-500 active:scale-98 text-white rounded-xl text-xs font-bold shadow-md shadow-sky-600/20 flex items-center justify-center gap-1.5 transition cursor-pointer"
+                            title="Print Thermal Receipt (Enter)"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                            <span>Print Receipt</span>
+                            <span class="text-[10px] text-sky-200 font-mono font-bold">(Enter)</span>
+                        </button>
+                    </template>
+                    <template x-if="!completedOrder.receipt_url">
+                        <a 
+                            :href="completedOrder.expenses_url || '{{ route('admin.expenses.index') }}'" 
+                            class="py-2.5 px-4 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold shadow-md shadow-amber-600/20 flex items-center justify-center gap-1.5 transition"
+                        >
+                            <span>View Staff Expenses &rarr;</span>
+                        </a>
+                    </template>
 
                     <button 
                         type="button" 
@@ -3781,8 +3791,8 @@ function posApp() {
                         if (p) p.stock_quantity = Math.max(0, p.stock_quantity - item.quantity);
                     });
 
-                    // Auto-print thermal slip if enabled in settings
-                    if (this.printerConfig && this.printerConfig.autoPrint) {
+                    // Auto-print thermal slip if enabled in settings (for Store POS sales only)
+                    if (!data.is_staff_pos && this.completedOrder.receipt_url && this.printerConfig && this.printerConfig.autoPrint) {
                         setTimeout(() => {
                             this.printReceipt(this.completedOrder.receipt_url);
                         }, 350);

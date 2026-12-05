@@ -206,9 +206,9 @@ class AdminPosController extends Controller
                     ], 422);
                 }
 
-                // If Staff POS, default fallback is purchase_price
-                $costPrice = (float) ($product->purchase_price !== null && (float) $product->purchase_price > 0 
-                    ? $product->purchase_price 
+                // Staff POS strictly uses Purchase / Cost Price (never retail price)
+                $costPrice = (float) ($product->purchase_price !== null && (float) $product->purchase_price > 0
+                    ? $product->purchase_price
                     : ($product->sale_price ?? $product->price));
                 $retailPrice = (float) ($product->sale_price ?? $product->price);
                 $catalogPrice = $isStaffPos ? $costPrice : $retailPrice;
@@ -217,7 +217,9 @@ class AdminPosController extends Controller
                     ? round((float) $item['original_price'], 2)
                     : $catalogPrice;
 
-                if (isset($item['unit_price']) && is_numeric($item['unit_price']) && (float) $item['unit_price'] >= 0) {
+                if ($isStaffPos) {
+                    $unitPrice = round($costPrice, 2);
+                } elseif (isset($item['unit_price']) && is_numeric($item['unit_price']) && (float) $item['unit_price'] >= 0) {
                     $unitPrice = round((float) $item['unit_price'], 2);
                 } else {
                     $unitPrice = $catalogPrice;
@@ -230,10 +232,11 @@ class AdminPosController extends Controller
                 // Decrement inventory in real-time
                 $product->decrement('stock_quantity', $qty);
 
-                // If Staff POS mode: record into product_expenses and split equally among selected staff members
+                // If Staff POS mode: record ONLY into product_expenses (separate from store sales/orders)
                 if ($isStaffPos) {
                     $splitLineTotal = round($lineTotal / $staffCount, 2);
                     $splitUnitCost = round($unitPrice / $staffCount, 2);
+                    $expenseDate = now('Asia/Kuala_Lumpur')->toDateString();
 
                     foreach ($staffMembers as $member) {
                         \App\Models\ProductExpense::create([
@@ -246,8 +249,8 @@ class AdminPosController extends Controller
                             'quantity' => $qty,
                             'unit_cost' => $splitUnitCost,
                             'total_cost' => $splitLineTotal,
-                            'reason' => "Staff POS Consumption (Divided equally among {$staffCount} member(s): " . implode(', ', $staffMembers) . ")",
-                            'expense_date' => today(),
+                            'reason' => "Staff POS Consumption at Purchase Price (Divided equally among {$staffCount} member(s): " . implode(', ', $staffMembers) . ")",
+                            'expense_date' => $expenseDate,
                         ]);
                     }
                 }
@@ -266,6 +269,40 @@ class AdminPosController extends Controller
             }
 
             $calculatedSubtotal = round($calculatedSubtotal, 2);
+
+            // Staff POS is strictly a separate internal expense record (never added to store sales/orders)
+            if ($isStaffPos) {
+                $splitPerPerson = round($calculatedSubtotal / $staffCount, 2);
+
+                ActivityLog::log('pos.staff_consumption', null, [
+                    'is_staff_pos' => true,
+                    'staff_members' => $staffMembers,
+                    'staff_count' => $staffCount,
+                    'total_cost' => $calculatedSubtotal,
+                    'split_per_person' => $splitPerPerson,
+                    'cashier' => auth()->user()->name,
+                ]);
+
+                return response()->json([
+                    'success' => true,
+                    'is_staff_pos' => true,
+                    'staff_members' => $staffMembers,
+                    'staff_count' => $staffCount,
+                    'split_per_person' => $splitPerPerson,
+                    'order_id' => null,
+                    'order_number' => 'STF-' . now('Asia/Kuala_Lumpur')->format('Ymd-His'),
+                    'grand_total' => $calculatedSubtotal,
+                    'subtotal' => $calculatedSubtotal,
+                    'discount' => 0,
+                    'tendered' => $calculatedSubtotal,
+                    'change_due' => 0,
+                    'payment_method' => 'staff_expense',
+                    'customer_name' => 'Staff: ' . implode(', ', $staffMembers),
+                    'receipt_url' => null,
+                    'expenses_url' => route('admin.expenses.index'),
+                ]);
+            }
+
             $discountAmount = min($calculatedSubtotal, (float) ($validated['discount_amount'] ?? 0));
             $grandTotal = round(max(0, $calculatedSubtotal - $discountAmount), 2);
 

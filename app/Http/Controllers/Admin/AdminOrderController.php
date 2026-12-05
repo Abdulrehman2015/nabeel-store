@@ -23,7 +23,7 @@ class AdminOrderController extends Controller
         $user = auth()->user();
         $isCashier = !$user->isAdmin();
 
-        $query = Order::with(['items', 'cashier'])->latest();
+        $query = Order::excludeStaffConsumption()->with(['items', 'cashier'])->latest();
 
         if ($isCashier) {
             // Cashier sees only their own assigned sales
@@ -56,11 +56,11 @@ class AdminOrderController extends Controller
         $orders = $query->paginate(15)->withQueryString();
 
         $countsBaseQuery = $isCashier
-            ? Order::where(function ($q) use ($user) {
+            ? Order::excludeStaffConsumption()->where(function ($q) use ($user) {
                 $q->where('cashier_id', $user->id)
                   ->orWhere('payment_verified_by', $user->id);
             })
-            : Order::query();
+            : Order::excludeStaffConsumption();
 
         $counts = [
             'pending_payment_verification' => (clone $countsBaseQuery)->where('order_status', 'pending_payment_verification')->count(),

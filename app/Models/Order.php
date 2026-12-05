@@ -82,6 +82,17 @@ class Order extends Model
         return $this->belongsTo(User::class, 'payment_verified_by');
     }
 
+    /**
+     * Exclude legacy Staff POS consumption records from store sales & revenue.
+     */
+    public function scopeExcludeStaffConsumption($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereNull('delivery_zone')
+              ->orWhere('delivery_zone', '!=', 'staff_consumption');
+        })->where('order_number', 'NOT LIKE', 'STF-%');
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class);

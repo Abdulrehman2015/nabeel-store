@@ -24,28 +24,45 @@ class AdminProductExpenseController extends Controller
 
         $query = ProductExpense::with('product')->latest('expense_date')->latest('id');
 
-        // Month / Period Filter
+        // Month / Daily / Period Filter (Malaysia timezone)
+        $tz = 'Asia/Kuala_Lumpur';
         $period = $request->query('period', 'this_month');
-        $customMonth = $request->query('month'); // e.g. '2026-11'
+        $customMonth = $request->query('month'); // e.g. '2026-12'
+        $customDate = $request->query('date');   // e.g. '2026-12-05'
 
-        if ($customMonth) {
+        $activeMonthDate = Carbon::now($tz);
+
+        if ($customDate) {
             try {
-                $mDate = Carbon::createFromFormat('Y-m', $customMonth);
+                $dDate = Carbon::createFromFormat('Y-m-d', $customDate, $tz);
+                $query->whereDate('expense_date', $dDate->toDateString());
+                $activeMonthDate = $dDate->copy();
+            } catch (\Throwable $e) {
+                $customDate = null;
+            }
+        } elseif ($customMonth) {
+            try {
+                $mDate = Carbon::createFromFormat('Y-m', $customMonth, $tz);
                 $query->whereYear('expense_date', $mDate->year)
                       ->whereMonth('expense_date', $mDate->month);
-            } catch (\Throwable $e) {}
+                $activeMonthDate = $mDate->copy();
+            } catch (\Throwable $e) {
+                $customMonth = null;
+            }
         } else {
             if ($period === 'today') {
-                $query->whereDate('expense_date', Carbon::today());
+                $query->whereDate('expense_date', Carbon::today($tz));
             } elseif ($period === 'yesterday') {
-                $query->whereDate('expense_date', Carbon::yesterday());
+                $query->whereDate('expense_date', Carbon::yesterday($tz));
+                $activeMonthDate = Carbon::yesterday($tz);
             } elseif ($period === 'this_month') {
-                $query->whereYear('expense_date', Carbon::now()->year)
-                      ->whereMonth('expense_date', Carbon::now()->month);
+                $query->whereYear('expense_date', Carbon::now($tz)->year)
+                      ->whereMonth('expense_date', Carbon::now($tz)->month);
             } elseif ($period === 'last_month') {
-                $lastMonth = Carbon::now()->subMonth();
+                $lastMonth = Carbon::now($tz)->subMonth();
                 $query->whereYear('expense_date', $lastMonth->year)
                       ->whereMonth('expense_date', $lastMonth->month);
+                $activeMonthDate = $lastMonth->copy();
             }
         }
 
@@ -72,26 +89,44 @@ class AdminProductExpenseController extends Controller
 
         $expenses = $query->paginate(25)->withQueryString();
 
-        // Calculate Monthly & Daily KPIs
-        $thisMonth = Carbon::now();
-        $monthlyTotalCost = (float) ProductExpense::whereYear('expense_date', $thisMonth->year)
-            ->whereMonth('expense_date', $thisMonth->month)
+        // Calculate Monthly & Daily KPIs (MYT)
+        $thisMonth = Carbon::now($tz);
+        $monthlyTotalCost = (float) ProductExpense::whereYear('expense_date', $activeMonthDate->year)
+            ->whereMonth('expense_date', $activeMonthDate->month)
             ->sum('total_cost');
 
-        $monthlyTotalQty = (int) ProductExpense::whereYear('expense_date', $thisMonth->year)
-            ->whereMonth('expense_date', $thisMonth->month)
+        $monthlyTotalQty = (int) ProductExpense::whereYear('expense_date', $activeMonthDate->year)
+            ->whereMonth('expense_date', $activeMonthDate->month)
             ->sum('quantity');
 
-        $todayTotalCost = (float) ProductExpense::whereDate('expense_date', Carbon::today())
+        $todayTotalCost = (float) ProductExpense::whereDate('expense_date', Carbon::today($tz))
             ->sum('total_cost');
 
-        $todayTotalQty = (int) ProductExpense::whereDate('expense_date', Carbon::today())
+        $todayTotalQty = (int) ProductExpense::whereDate('expense_date', Carbon::today($tz))
             ->sum('quantity');
 
-        // Top Consumed Products this month
+        // Daily Breakdown for the active month
+        $dailyBreakdown = ProductExpense::whereYear('expense_date', $activeMonthDate->year)
+            ->whereMonth('expense_date', $activeMonthDate->month)
+            ->selectRaw('expense_date, COUNT(*) as entries_count, SUM(quantity) as total_qty, SUM(total_cost) as total_spent')
+            ->groupBy('expense_date')
+            ->orderByDesc('expense_date')
+            ->get();
+
+        // Monthly Breakdown across all months
+        $monthExpr = \Illuminate\Support\Facades\DB::getDriverName() === 'sqlite'
+            ? "strftime('%Y-%m', expense_date)"
+            : "DATE_FORMAT(expense_date, '%Y-%m')";
+        $monthlyBreakdown = ProductExpense::selectRaw("{$monthExpr} as month_key, COUNT(*) as entries_count, SUM(quantity) as total_qty, SUM(total_cost) as total_spent")
+            ->groupBy('month_key')
+            ->orderByDesc('month_key')
+            ->take(12)
+            ->get();
+
+        // Top Consumed Products in active month
         $topConsumed = ProductExpense::selectRaw('product_name, SUM(quantity) as total_qty, SUM(total_cost) as total_spent')
-            ->whereYear('expense_date', $thisMonth->year)
-            ->whereMonth('expense_date', $thisMonth->month)
+            ->whereYear('expense_date', $activeMonthDate->year)
+            ->whereMonth('expense_date', $activeMonthDate->month)
             ->groupBy('product_name')
             ->orderByDesc('total_spent')
             ->take(5)
@@ -108,6 +143,10 @@ class AdminProductExpenseController extends Controller
             'expenses',
             'period',
             'customMonth',
+            'customDate',
+            'activeMonthDate',
+            'dailyBreakdown',
+            'monthlyBreakdown',
             'monthlyTotalCost',
             'monthlyTotalQty',
             'todayTotalCost',
