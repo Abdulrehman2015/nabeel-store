@@ -37,16 +37,21 @@ class AdminDashboardController extends Controller
             ->leftJoin('products', 'products.id', '=', 'order_items.product_id')
             ->whereIn('orders.order_status', $validStatuses);
 
-        // All-time confirmed sales breakdown
-        $allTimeSales = (clone $salesProfitQuery)->selectRaw("
-            COALESCE(SUM(order_items.line_total), 0) as total_sale,
-            COALESCE(SUM(order_items.quantity * {$itemCostSql}), 0) as total_cost
-        ")->first();
+        // Current month confirmed sales breakdown (Monthly Data)
+        $monthStart = Carbon::now()->startOfMonth();
+        $monthEnd = Carbon::now()->endOfMonth();
 
-        $allTimeSaleRevenue = (float) ($allTimeSales->total_sale ?? 0);
-        $allTimePurchaseCost = (float) ($allTimeSales->total_cost ?? 0);
-        $totalProfit = round($allTimeSaleRevenue - $allTimePurchaseCost, 2);
-        $totalProfitMargin = $allTimeSaleRevenue > 0 ? round(($totalProfit / $allTimeSaleRevenue) * 100, 1) : 0;
+        $monthlySales = (clone $salesProfitQuery)
+            ->whereBetween('orders.created_at', [$monthStart, $monthEnd])
+            ->selectRaw("
+                COALESCE(SUM(order_items.line_total), 0) as total_sale,
+                COALESCE(SUM(order_items.quantity * {$itemCostSql}), 0) as total_cost
+            ")->first();
+
+        $monthlySaleRevenue = (float) ($monthlySales->total_sale ?? 0);
+        $monthlyPurchaseCost = (float) ($monthlySales->total_cost ?? 0);
+        $monthlyProfit = round($monthlySaleRevenue - $monthlyPurchaseCost, 2);
+        $monthlyProfitMargin = $monthlySaleRevenue > 0 ? round(($monthlyProfit / $monthlySaleRevenue) * 100, 1) : 0;
 
         // Today's realized sales profit
         $todaySales = (clone $salesProfitQuery)
@@ -135,10 +140,10 @@ class AdminDashboardController extends Controller
         return view('admin.dashboard', compact(
             'todayOrdersCount',
             'todayRevenue',
-            'allTimeSaleRevenue',
-            'allTimePurchaseCost',
-            'totalProfit',
-            'totalProfitMargin',
+            'monthlySaleRevenue',
+            'monthlyPurchaseCost',
+            'monthlyProfit',
+            'monthlyProfitMargin',
             'todaySaleRevenue',
             'todayPurchaseCost',
             'todayProfit',

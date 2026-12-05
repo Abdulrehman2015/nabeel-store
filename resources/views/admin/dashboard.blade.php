@@ -59,11 +59,11 @@
             </div>
         </div>
 
-        {{-- 2. Total Gross Profit (Sale - Purchase = Profit) --}}
+        {{-- 2. Today's Gross Profit (Sale - Purchase = Profit) --}}
         <div class="bg-white p-4 rounded-xl border border-emerald-200/90 shadow-2xs hover:shadow-xs transition relative overflow-hidden">
             <div class="flex items-center justify-between">
                 <div>
-                    <span class="text-[10px] font-extrabold text-emerald-800 uppercase tracking-wider block">Gross Profit</span>
+                    <span class="text-[10px] font-extrabold text-emerald-800 uppercase tracking-wider block">Today's Gross Profit</span>
                     <span class="text-[9px] text-emerald-600 font-bold block">Sale &minus; Purchase</span>
                 </div>
                 <div class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center font-bold">
@@ -71,14 +71,14 @@
                 </div>
             </div>
             <div class="mt-2 text-xl sm:text-2xl font-black text-emerald-700 tracking-tight">
-                {{ format_currency($totalProfit) }}
+                {{ format_currency($todayProfit) }}
             </div>
             <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
                 <span class="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-                    +{{ $totalProfitMargin }}% margin
+                    +{{ $todayProfitMargin }}% margin
                 </span>
                 <span class="text-slate-500 text-[10px]">
-                    Today: <strong class="text-slate-700">{{ format_currency($todayProfit) }}</strong>
+                    Today ({{ now()->format('d M') }})
                 </span>
             </div>
         </div>
@@ -190,30 +190,30 @@
                 </h3>
             </div>
 
-            {{-- Dynamic Equation Breakdown Calculation Block --}}
+            {{-- Dynamic Equation Breakdown Calculation Block (Current Month) --}}
             <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 bg-slate-50/90 p-2.5 sm:p-3 rounded-2xl border border-slate-200/90 shadow-inner">
                 <div class="text-center px-3 py-1.5 bg-white rounded-xl border border-slate-200 shadow-2xs">
-                    <div class="text-[9px] uppercase tracking-wider text-slate-500 font-bold">Sale Revenue</div>
-                    <div class="font-black text-slate-900 text-xs sm:text-sm">{{ format_currency($allTimeSaleRevenue) }}</div>
+                    <div class="text-[9px] uppercase tracking-wider text-slate-500 font-bold">Sale Revenue ({{ now()->format('M') }})</div>
+                    <div class="font-black text-slate-900 text-xs sm:text-sm">{{ format_currency($monthlySaleRevenue) }}</div>
                 </div>
 
                 <div class="text-rose-500 font-black text-base px-0.5">&minus;</div>
 
                 <div class="text-center px-3 py-1.5 bg-white rounded-xl border border-slate-200 shadow-2xs">
-                    <div class="text-[9px] uppercase tracking-wider text-slate-500 font-bold">Purchase Cost</div>
-                    <div class="font-black text-rose-600 text-xs sm:text-sm">{{ format_currency($allTimePurchaseCost) }}</div>
+                    <div class="text-[9px] uppercase tracking-wider text-slate-500 font-bold">Purchase Cost ({{ now()->format('M') }})</div>
+                    <div class="font-black text-rose-600 text-xs sm:text-sm">{{ format_currency($monthlyPurchaseCost) }}</div>
                 </div>
 
                 <div class="text-emerald-600 font-black text-base px-0.5">=</div>
 
                 <div class="text-center px-3.5 py-1.5 bg-emerald-600 text-white rounded-xl shadow-xs">
-                    <div class="text-[9px] uppercase tracking-wider text-emerald-100 font-bold">Total Profit</div>
-                    <div class="font-black text-white text-xs sm:text-sm">{{ format_currency($totalProfit) }}</div>
+                    <div class="text-[9px] uppercase tracking-wider text-emerald-100 font-bold">Monthly Profit</div>
+                    <div class="font-black text-white text-xs sm:text-sm">{{ format_currency($monthlyProfit) }}</div>
                 </div>
 
                 <div class="pl-2 border-l border-slate-200 flex flex-col justify-center text-left">
                     <span class="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Margin</span>
-                    <span class="text-xs font-black text-emerald-700">+{{ $totalProfitMargin }}%</span>
+                    <span class="text-xs font-black text-emerald-700">+{{ $monthlyProfitMargin }}%</span>
                 </div>
             </div>
         </div>
