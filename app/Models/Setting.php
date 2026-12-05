@@ -16,23 +16,34 @@ class Setting extends Model
 
     public const CACHE_KEY = 'app_settings_cache';
 
+    /**
+     * In-memory cache for the current request lifecycle to avoid repeated cache store lookups.
+     */
+    protected static ?array $inMemorySettings = null;
+
     protected static function booted()
     {
         static::saved(function () {
+            static::$inMemorySettings = null;
             Cache::forget(self::CACHE_KEY);
         });
 
         static::deleted(function () {
+            static::$inMemorySettings = null;
             Cache::forget(self::CACHE_KEY);
         });
     }
 
     /**
-     * Get all settings as key => value array (cached).
+     * Get all settings as key => value array (cached in-memory per request + persistent cache).
      */
     public static function allCached(): array
     {
-        return Cache::rememberForever(self::CACHE_KEY, function () {
+        if (static::$inMemorySettings !== null) {
+            return static::$inMemorySettings;
+        }
+
+        return static::$inMemorySettings = Cache::rememberForever(self::CACHE_KEY, function () {
             try {
                 return self::query()->pluck('value', 'key')->toArray();
             } catch (\Throwable $e) {
@@ -60,6 +71,7 @@ class Setting extends Model
             ['value' => is_array($value) ? json_encode($value) : $value, 'group' => $group, 'type' => $type]
         );
 
+        static::$inMemorySettings = null;
         Cache::forget(self::CACHE_KEY);
         return $setting;
     }
@@ -76,6 +88,7 @@ class Setting extends Model
             );
         }
 
+        static::$inMemorySettings = null;
         Cache::forget(self::CACHE_KEY);
     }
 }

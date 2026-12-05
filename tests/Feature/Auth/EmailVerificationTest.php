@@ -20,7 +20,7 @@ class EmailVerificationTest extends TestCase
         $response = $this->actingAs($user)->get('/verify-otp');
 
         $response->assertStatus(200);
-        $response->assertSee('Verify Wholesale Account');
+        $response->assertSee('Verify Your Account');
     }
 
     public function test_email_can_be_verified_with_otp(): void

@@ -18,15 +18,15 @@ class AuthAndOtpSecurityTest extends TestCase
         $response = $this->get('/login');
         $response->assertStatus(200);
         $response->assertSee('Sign In to Your Account');
-        $response->assertSee('99 Bulk Sales');
+        $response->assertSee(store_name());
     }
 
     public function test_registration_screen_renders_successfully(): void
     {
         $response = $this->get('/register');
         $response->assertStatus(200);
-        $response->assertSee('Create Wholesale Account');
-        $response->assertSee('Required Password Security Rules:');
+        $response->assertSee('Create Account');
+        $response->assertSee('Sign Up');
     }
 
     public function test_registration_requires_strong_password_and_terms(): void

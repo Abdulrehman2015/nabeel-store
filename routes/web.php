@@ -26,55 +26,35 @@ Route::get('/robots.txt', [SitemapController::class, 'robots'])->name('robots');
 |--------------------------------------------------------------------------
 */
 // Media Storage Asset Handler & Fallback (Shared Hosting Support)
-Route::get('/storage/{path}', function ($path) {
-    $storageFile = storage_path('app/public/' . $path);
-    if (file_exists($storageFile) && is_file($storageFile)) {
-        return response()->file($storageFile);
-    }
-    $publicFile = public_path('storage/' . $path);
-    if (file_exists($publicFile) && is_file($publicFile)) {
-        return response()->file($publicFile);
-    }
-    $publicImg = public_path('images/' . $path);
-    if (file_exists($publicImg) && is_file($publicImg)) {
-        return response()->file($publicImg);
-    }
-    if (str_starts_with($path, 'theme/')) {
-        if (str_contains($path, 'favicon') || str_ends_with($path, '.ico')) {
-            return response()->file(public_path('images/app.ico'));
-        }
-        return response()->file(public_path('images/logo.png'));
-    }
-    if (str_starts_with($path, 'products/')) {
-        return response()->file(public_path('images/default-product.png'));
-    }
-    abort(404);
-})->where('path', '.*');
+$serveStorageAsset = function (string $path) {
+    $candidates = [
+        storage_path('app/public/' . $path),
+        public_path('storage/' . $path),
+        public_path('images/' . $path),
+    ];
 
-Route::get('/public/storage/{path}', function ($path) {
-    $storageFile = storage_path('app/public/' . $path);
-    if (file_exists($storageFile) && is_file($storageFile)) {
-        return response()->file($storageFile);
-    }
-    $publicFile = public_path('storage/' . $path);
-    if (file_exists($publicFile) && is_file($publicFile)) {
-        return response()->file($publicFile);
-    }
-    $publicImg = public_path('images/' . $path);
-    if (file_exists($publicImg) && is_file($publicImg)) {
-        return response()->file($publicImg);
-    }
-    if (str_starts_with($path, 'theme/')) {
-        if (str_contains($path, 'favicon') || str_ends_with($path, '.ico')) {
-            return response()->file(public_path('images/app.ico'));
+    foreach ($candidates as $file) {
+        if (file_exists($file) && is_file($file)) {
+            return response()->file($file);
         }
-        return response()->file(public_path('images/logo.png'));
     }
+
+    if (str_starts_with($path, 'theme/')) {
+        $fallback = (str_contains($path, 'favicon') || str_ends_with($path, '.ico'))
+            ? 'images/app.ico'
+            : 'images/logo.png';
+        return response()->file(public_path($fallback));
+    }
+
     if (str_starts_with($path, 'products/')) {
         return response()->file(public_path('images/default-product.png'));
     }
+
     abort(404);
-})->where('path', '.*');
+};
+
+Route::get('/storage/{path}', $serveStorageAsset)->where('path', '.*');
+Route::get('/public/storage/{path}', $serveStorageAsset)->where('path', '.*');
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
 

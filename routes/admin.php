@@ -151,10 +151,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
         Route::post('data-reset', [AdminSettingsController::class, 'processDataReset'])->name('data-reset.process');
         Route::post('data-reset/clean-slate', [AdminSettingsController::class, 'cleanSlate'])->name('data-reset.clean-slate');
 
-        // Dynamic CMS Modules
-        Route::resource('how-it-works', AdminCmsController::class)->names('how-it-works');
-        Route::resource('benefits', AdminCmsController::class)->names('benefits');
-        Route::resource('faqs', AdminCmsController::class)->names('faqs');
+        // Dynamic CMS Modules (Contact Messages & Data Requests)
         Route::get('contact-messages', [AdminCmsController::class, 'contactMessages'])->name('contact-messages.index');
         Route::post('contact-messages/{message}/mark-read', [AdminCmsController::class, 'markMessageRead'])->name('contact-messages.mark-read');
         Route::get('data-requests', [AdminCmsController::class, 'dataRequests'])->name('data-requests.index');

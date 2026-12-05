@@ -24,6 +24,11 @@ return Application::configure(basePath: dirname(__DIR__))
         // Retry transient shared-hosting DB connection refusals before session/auth
         $middleware->prependToGroup('web', \App\Http\Middleware\EnsureDatabaseConnectedMiddleware::class);
 
+        // GZIP compression & aggressive static asset caching
+        $middleware->web(append: [
+            \App\Http\Middleware\PerformanceHeadersMiddleware::class,
+        ]);
+
         // Security headers
         $middleware->append(\App\Http\Middleware\SecurityHeadersMiddleware::class);
     })
