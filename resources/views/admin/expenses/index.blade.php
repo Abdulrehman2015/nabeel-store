@@ -34,7 +34,7 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-            <a href="{{ route('admin.expenses.export', request()->query()) }}" class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl border border-slate-300 shadow-2xs hover:border-slate-400 transition flex items-center gap-1.5 cursor-pointer">
+            <a id="expensesExportBtn" href="{{ route('admin.expenses.export', request()->query()) }}" class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl border border-slate-300 shadow-2xs hover:border-slate-400 transition flex items-center gap-1.5 cursor-pointer">
                 <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                 <span>Export CSV</span>
             </a>
@@ -51,7 +51,7 @@
     </div>
 
     {{-- Monthly & Daily KPI Cards --}}
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div id="expensesKpis" class="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {{-- 1. This Month Total Expense --}}
         <div class="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
             <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">This Month's Expense</p>
@@ -89,38 +89,43 @@
         </div>
     </div>
 
-    {{-- Interactive Filter & Search Bar --}}
+    {{-- Interactive Filter & Search Bar (AJAX, No Page Refresh) --}}
     <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs space-y-3">
-        <form method="GET" action="{{ route('admin.expenses.index') }}" id="filterForm">
+        <form @submit.prevent="applyFilters()" id="filterForm">
             {{-- Row 1: Period Tabs & Month Picker --}}
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
                 <div class="flex flex-wrap items-center gap-1.5">
                     <span class="text-xs font-bold text-slate-400 uppercase tracking-wider mr-1">Period:</span>
                     
-                    <a href="{{ route('admin.expenses.index', array_merge(request()->except(['period', 'month', 'date', 'page']), ['period' => 'this_month'])) }}" 
-                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition {{ $period === 'this_month' && !$customMonth && !$customDate ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
+                    <button type="button" @click="selectPeriod('this_month')"
+                       :class="filters.period === 'this_month' && !filters.month && !filters.date ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer">
                         This Month
-                    </a>
+                    </button>
 
-                    <a href="{{ route('admin.expenses.index', array_merge(request()->except(['period', 'month', 'date', 'page']), ['period' => 'today'])) }}" 
-                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition {{ $period === 'today' && !$customMonth && !$customDate ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
+                    <button type="button" @click="selectPeriod('today')"
+                       :class="filters.period === 'today' && !filters.month && !filters.date ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer">
                         Today
-                    </a>
+                    </button>
 
-                    <a href="{{ route('admin.expenses.index', array_merge(request()->except(['period', 'month', 'date', 'page']), ['period' => 'yesterday'])) }}" 
-                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition {{ $period === 'yesterday' && !$customMonth && !$customDate ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
+                    <button type="button" @click="selectPeriod('yesterday')"
+                       :class="filters.period === 'yesterday' && !filters.month && !filters.date ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer">
                         Yesterday
-                    </a>
+                    </button>
 
-                    <a href="{{ route('admin.expenses.index', array_merge(request()->except(['period', 'month', 'date', 'page']), ['period' => 'last_month'])) }}" 
-                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition {{ $period === 'last_month' && !$customMonth && !$customDate ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
+                    <button type="button" @click="selectPeriod('last_month')"
+                       :class="filters.period === 'last_month' && !filters.month && !filters.date ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer">
                         Last Month
-                    </a>
+                    </button>
 
-                    <a href="{{ route('admin.expenses.index', array_merge(request()->except(['period', 'month', 'date', 'page']), ['period' => 'all'])) }}" 
-                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition {{ $period === 'all' && !$customMonth && !$customDate ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
+                    <button type="button" @click="selectPeriod('all')"
+                       :class="filters.period === 'all' && !filters.month && !filters.date ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                       class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer">
                         All Time
-                    </a>
+                    </button>
                 </div>
 
                 {{-- Daily Date & Month Pickers --}}
@@ -128,18 +133,16 @@
                     <span class="text-xs font-semibold text-slate-400">Daily Date:</span>
                     <input 
                         type="date" 
-                        name="date" 
-                        value="{{ $customDate ?? '' }}" 
-                        onchange="this.form.submit()" 
+                        x-model="filters.date"
+                        @change="selectDate(filters.date)" 
                         class="text-xs font-bold py-1.5 px-3 border border-slate-300 rounded-xl bg-slate-50/70 text-slate-700 hover:bg-white focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition cursor-pointer"
                         title="Pick a specific day"
                     >
                     <span class="text-xs font-semibold text-slate-400">Month:</span>
                     <input 
                         type="month" 
-                        name="month" 
-                        value="{{ $customMonth }}" 
-                        onchange="this.form.submit()" 
+                        x-model="filters.month"
+                        @change="selectMonth(filters.month)" 
                         class="text-xs font-bold py-1.5 px-3 border border-slate-300 rounded-xl bg-slate-50/70 text-slate-700 hover:bg-white focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition cursor-pointer"
                         title="Pick a specific month to see expense totals"
                     >
@@ -152,52 +155,51 @@
                 <div class="sm:col-span-5 relative">
                     <input 
                         type="text" 
-                        name="search" 
-                        value="{{ request('search') }}" 
+                        x-model="filters.search"
+                        @input.debounce.350ms="applyFilters()"
                         placeholder="Search product, barcode, staff, or reason..." 
                         class="w-full text-xs py-2 pl-9 pr-8 border border-slate-300 rounded-xl bg-slate-50/50 hover:bg-white focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 text-slate-800 placeholder-slate-400 transition"
                     >
                     <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                    @if(request('search'))
-                        <a href="{{ route('admin.expenses.index', request()->except(['search', 'page'])) }}" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-sm font-bold">&times;</a>
-                    @endif
+                    <button type="button" x-show="filters.search" x-cloak @click="filters.search = ''; applyFilters()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-sm font-bold cursor-pointer">&times;</button>
                 </div>
 
                 {{-- Category Filter (3 cols) --}}
                 <div class="sm:col-span-3">
-                    <select name="category" onchange="this.form.submit()" class="w-full text-xs font-bold py-2 px-3 border border-slate-300 rounded-xl bg-slate-50/50 hover:bg-white focus:bg-white focus:border-sky-500 transition cursor-pointer text-slate-700">
-                        <option value="all" {{ request('category') == 'all' || !request('category') ? 'selected' : '' }}>All Consumption Types</option>
-                        <option value="staff_consumption" {{ request('category') == 'staff_consumption' ? 'selected' : '' }}>🥪 Staff Consumption (Khana/Peena)</option>
-                        <option value="store_use" {{ request('category') == 'store_use' ? 'selected' : '' }}>🧹 Store Internal Use (Cleaning/Bags)</option>
-                        <option value="damaged_expired" {{ request('category') == 'damaged_expired' ? 'selected' : '' }}>⚠️ Damaged / Expired Wastage</option>
-                        <option value="other" {{ request('category') == 'other' ? 'selected' : '' }}>📦 Other Expenses</option>
+                    <select x-model="filters.category" @change="applyFilters()" class="w-full text-xs font-bold py-2 px-3 border border-slate-300 rounded-xl bg-slate-50/50 hover:bg-white focus:bg-white focus:border-sky-500 transition cursor-pointer text-slate-700">
+                        <option value="all">All Consumption Types</option>
+                        <option value="staff_consumption">🥪 Staff Consumption (Khana/Peena)</option>
+                        <option value="store_use">🧹 Store Internal Use (Cleaning/Bags)</option>
+                        <option value="damaged_expired">⚠️ Damaged / Expired Wastage</option>
+                        <option value="other">📦 Other Expenses</option>
                     </select>
                 </div>
 
                 {{-- Staff Filter (2 cols) --}}
                 <div class="sm:col-span-2">
-                    <select name="staff" onchange="this.form.submit()" class="w-full text-xs font-bold py-2 px-3 border border-slate-300 rounded-xl bg-slate-50/50 hover:bg-white focus:bg-white focus:border-sky-500 transition cursor-pointer text-slate-700">
-                        <option value="all" {{ !request('staff') || request('staff') == 'all' ? 'selected' : '' }}>All Staff / Users</option>
+                    <select x-model="filters.staff" @change="applyFilters()" class="w-full text-xs font-bold py-2 px-3 border border-slate-300 rounded-xl bg-slate-50/50 hover:bg-white focus:bg-white focus:border-sky-500 transition cursor-pointer text-slate-700">
+                        <option value="all">All Staff / Users</option>
                         @foreach($staffList as $st)
-                            <option value="{{ $st }}" {{ request('staff') == $st ? 'selected' : '' }}>{{ $st }}</option>
+                            <option value="{{ $st }}">{{ $st }}</option>
                         @endforeach
                     </select>
                 </div>
 
                 {{-- Filter & Reset Action Buttons (2 cols) --}}
                 <div class="sm:col-span-2 flex items-center gap-1.5">
-                    <button type="submit" class="flex-1 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-2xs text-center">
-                        Filter
+                    <button type="submit" :disabled="filterLoading" class="flex-1 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-2xs text-center">
+                        <span x-text="filterLoading ? 'Loading...' : 'Filter'">Filter</span>
                     </button>
-                    @if(request()->hasAny(['category', 'staff', 'search', 'month', 'date']) || ($period !== 'this_month' && !request('month') && !request('date')))
-                        <a href="{{ route('admin.expenses.index') }}" class="px-2.5 py-2 bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 text-xs font-bold rounded-xl border border-slate-200 transition text-center shrink-0" title="Reset all filters">
-                            Reset
-                        </a>
-                    @endif
+                    <button type="button" x-show="hasActiveFilters()" x-cloak @click="resetFilters()" class="px-2.5 py-2 bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 text-xs font-bold rounded-xl border border-slate-200 transition text-center shrink-0 cursor-pointer" title="Reset all filters">
+                        Reset
+                    </button>
                 </div>
             </div>
         </form>
     </div>
+
+    {{-- Dynamic Results Wrapper (Swapped via AJAX without page reload) --}}
+    <div id="expensesDynamicContent" :class="filterLoading ? 'opacity-50 pointer-events-none transition-opacity' : 'transition-opacity'" class="space-y-6" @click="handleDynamicLinkClick($event)">
 
     {{-- Daily & Monthly Breakdown Cards (At Purchase Price) --}}
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -413,6 +415,7 @@
             </div>
         </div>
     </div>
+    </div>
 
     {{-- Record Item Consumption Modal --}}
     <div 
@@ -577,11 +580,133 @@
 function expenseModuleApp() {
     return {
         modalOpen: false,
+        filterLoading: false,
         selectedProductId: '',
         currentStock: 0,
         quantity: 1,
         unitCost: 0.00,
         category: 'staff_consumption',
+        filters: {
+            period: @js($period),
+            date: @js($customDate ?? ''),
+            month: @js($customMonth ?? ''),
+            category: @js(request('category', 'all')),
+            staff: @js(request('staff', 'all')),
+            search: @js(request('search', '')),
+        },
+
+        hasActiveFilters() {
+            return (this.filters.period && this.filters.period !== 'this_month')
+                || this.filters.date !== ''
+                || this.filters.month !== ''
+                || (this.filters.category && this.filters.category !== 'all')
+                || (this.filters.staff && this.filters.staff !== 'all')
+                || this.filters.search !== '';
+        },
+
+        selectPeriod(period) {
+            this.filters.period = period;
+            this.filters.date = '';
+            this.filters.month = '';
+            this.applyFilters();
+        },
+
+        selectDate(dateVal) {
+            this.filters.date = dateVal || '';
+            this.filters.month = '';
+            if (this.filters.date) {
+                this.filters.period = 'all';
+            }
+            this.applyFilters();
+        },
+
+        selectMonth(monthVal) {
+            this.filters.month = monthVal || '';
+            this.filters.date = '';
+            if (this.filters.month) {
+                this.filters.period = 'all';
+            }
+            this.applyFilters();
+        },
+
+        resetFilters() {
+            this.filters = {
+                period: 'this_month',
+                date: '',
+                month: '',
+                category: 'all',
+                staff: 'all',
+                search: '',
+            };
+            this.fetchExpenses('{{ route('admin.expenses.index') }}');
+        },
+
+        applyFilters() {
+            const params = new URLSearchParams();
+            if (this.filters.date) {
+                params.set('date', this.filters.date);
+            } else if (this.filters.month) {
+                params.set('month', this.filters.month);
+            } else if (this.filters.period) {
+                params.set('period', this.filters.period);
+            }
+            if (this.filters.category && this.filters.category !== 'all') {
+                params.set('category', this.filters.category);
+            }
+            if (this.filters.staff && this.filters.staff !== 'all') {
+                params.set('staff', this.filters.staff);
+            }
+            if (this.filters.search && this.filters.search.trim() !== '') {
+                params.set('search', this.filters.search.trim());
+            }
+            const qs = params.toString();
+            const url = '{{ route('admin.expenses.index') }}' + (qs ? ('?' + qs) : '');
+            this.fetchExpenses(url);
+        },
+
+        handleDynamicLinkClick(event) {
+            const link = event.target.closest('a[href]');
+            if (!link) return;
+            const href = link.getAttribute('href');
+            if (!href || !href.includes('/admin/expenses')) return;
+            event.preventDefault();
+            const u = new URL(href, window.location.origin);
+            this.filters.date = u.searchParams.get('date') || '';
+            this.filters.month = u.searchParams.get('month') || '';
+            this.filters.period = u.searchParams.get('period') || (this.filters.date || this.filters.month ? 'all' : 'this_month');
+            this.filters.category = u.searchParams.get('category') || 'all';
+            this.filters.staff = u.searchParams.get('staff') || 'all';
+            this.filters.search = u.searchParams.get('search') || '';
+            this.fetchExpenses(u.toString());
+        },
+
+        async fetchExpenses(url) {
+            this.filterLoading = true;
+            try {
+                const res = await fetch(url, {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                if (!res.ok) return;
+                const html = await res.text();
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+
+                const newKpis = doc.getElementById('expensesKpis');
+                const curKpis = document.getElementById('expensesKpis');
+                if (newKpis && curKpis) curKpis.innerHTML = newKpis.innerHTML;
+
+                const newContent = doc.getElementById('expensesDynamicContent');
+                const curContent = document.getElementById('expensesDynamicContent');
+                if (newContent && curContent) curContent.innerHTML = newContent.innerHTML;
+
+                const newExport = doc.getElementById('expensesExportBtn');
+                const curExport = document.getElementById('expensesExportBtn');
+                if (newExport && curExport) curExport.setAttribute('href', newExport.getAttribute('href'));
+
+                window.history.replaceState({}, '', url);
+            } finally {
+                this.filterLoading = false;
+            }
+        },
 
         openModal() {
             this.modalOpen = true;
