@@ -257,13 +257,13 @@
             <div class="hidden sm:flex items-center gap-4 text-slate-300 text-xs shrink-0">
                 <span>📞 Hotline: {{ setting('store_phone', '+60 12-889 9900') }}</span>
                 <span class="hidden md:inline">🕒 {{ setting('working_hours', 'Mon-Sat 8am-7pm') }}</span>
-                <span x-data="{ localTime: new Date().toLocaleTimeString([], { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', second: '2-digit' }) }" x-init="setInterval(() => localTime = new Date().toLocaleTimeString([], { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', second: '2-digit' }), 1000)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800 text-emerald-300 font-mono font-bold">
+                <span x-data="{ localTime: new Date().toLocaleTimeString('en-US', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }) }" x-init="setInterval(() => localTime = new Date().toLocaleTimeString('en-US', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }), 1000)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800 text-emerald-300 font-mono font-bold">
                     <span>🕐</span>
                     <span x-text="localTime"></span>
                 </span>
             </div>
             <div class="sm:hidden flex items-center gap-2 shrink-0">
-                <span x-data="{ localTime: new Date().toLocaleTimeString([], { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit' }) }" x-init="setInterval(() => localTime = new Date().toLocaleTimeString([], { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit' }), 10000)" class="text-slate-300 font-mono text-[10px] font-bold" x-text="localTime"></span>
+                <span x-data="{ localTime: new Date().toLocaleTimeString('en-US', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hour12: true }) }" x-init="setInterval(() => localTime = new Date().toLocaleTimeString('en-US', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hour12: true }), 10000)" class="text-slate-300 font-mono text-[10px] font-bold" x-text="localTime"></span>
                 <a href="tel:{{ preg_replace('/[^0-9+]/', '', setting('store_phone', '+60 12-889 9900')) }}" class="text-emerald-300 font-semibold">📞 Call</a>
             </div>
         </div>

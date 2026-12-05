@@ -360,8 +360,8 @@
 
                 {{-- Live Malaysia Time Clock --}}
                 <div 
-                    x-data="{ localTime: new Date().toLocaleTimeString([], { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', second: '2-digit' }) }" 
-                    x-init="setInterval(() => localTime = new Date().toLocaleTimeString([], { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', second: '2-digit' }), 1000)" 
+                    x-data="{ localTime: new Date().toLocaleTimeString('en-US', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }) }" 
+                    x-init="setInterval(() => localTime = new Date().toLocaleTimeString('en-US', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }), 1000)" 
                     class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 border border-slate-200/80 text-xs font-mono font-bold text-slate-700"
                     title="Malaysia Time (Asia/Kuala_Lumpur)"
                 >

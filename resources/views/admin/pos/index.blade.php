@@ -2911,7 +2911,7 @@ function posApp() {
 
         updateClock() {
             const now = new Date();
-            this.currentTime = now.toLocaleTimeString([], { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            this.currentTime = now.toLocaleTimeString('en-US', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
         },
 
         // Persistent Audio Context for Zero-Delay Web Audio (avoids Chrome hardware limit)
@@ -3573,7 +3573,7 @@ function posApp() {
                 items: JSON.parse(JSON.stringify(this.cart)),
                 customer: JSON.parse(JSON.stringify(this.customer)),
                 grandTotal: this.grandTotal,
-                time: new Date().toLocaleTimeString([], { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit' }),
+                time: new Date().toLocaleTimeString('en-US', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hour12: true }),
             });
             localStorage.setItem('nj_pos_held_baskets', JSON.stringify(this.heldOrders));
             this.cart = [];
