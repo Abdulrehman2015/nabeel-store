@@ -122,6 +122,27 @@ class AdminDashboardController extends Controller
             ? Order::whereBetween('created_at', [$rangeStart, $rangeEnd])->whereIn('order_status', ['confirmed', 'processing'])->count()
             : Order::whereIn('order_status', ['confirmed', 'processing'])->count();
 
+        if ($request->ajax() || $request->wantsJson() || $request->boolean('ajax')) {
+            return response()->json([
+                'isFiltered' => $isFiltered,
+                'isSingleDay' => $isSingleDay,
+                'isTodayRange' => $isTodayRange,
+                'rangeLabel' => $rangeLabel,
+                'rangeShortLabel' => $rangeShortLabel,
+                'startDateInput' => $startDateInput,
+                'endDateInput' => $endDateInput,
+                'revenueLabel' => $isTodayRange ? "Today's Revenue" : ($isSingleDay ? 'Date Revenue' : 'Range Revenue'),
+                'revenueFormatted' => format_currency($todayRevenue),
+                'profitLabel' => $isTodayRange ? "Today's Gross Profit" : ($isSingleDay ? 'Date Gross Profit' : 'Range Gross Profit'),
+                'profitFormatted' => format_currency($todayProfit),
+                'profitMargin' => $todayProfitMargin,
+                'ordersLabel' => $isTodayRange ? "Today's Orders" : ($isSingleDay ? 'Date Orders' : 'Range Orders'),
+                'ordersCount' => (int) $todayOrdersCount,
+                'pendingPaymentsCount' => (int) $pendingPaymentsCount,
+                'pendingOrdersCount' => (int) $pendingOrdersCount,
+            ]);
+        }
+
         // Low stock products alert (<= individual low_stock_threshold, default 10)
         $hasThreshold = \Illuminate\Support\Facades\Schema::hasColumn('products', 'low_stock_threshold');
         $rawCondition = $hasThreshold ? 'stock_quantity <= COALESCE(low_stock_threshold, 10)' : 'stock_quantity <= 10';

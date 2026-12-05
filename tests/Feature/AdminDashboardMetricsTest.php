@@ -127,5 +127,21 @@ class AdminDashboardMetricsTest extends TestCase
         $rangeResponse->assertSee('Date Revenue');
         $rangeResponse->assertSee('RM 500.00');
         $rangeResponse->assertSee('RM 200.00');
+
+        // 4. AJAX endpoint returns JSON without full page reload
+        $ajaxResponse = $this->actingAs($admin)->getJson(route('admin.dashboard', [
+            'start_date' => $lastMonthDate->format('Y-m-d'),
+            'end_date' => $lastMonthDate->format('Y-m-d'),
+            'ajax' => 1,
+        ]));
+
+        $ajaxResponse->assertStatus(200)
+            ->assertJson([
+                'isFiltered' => true,
+                'isSingleDay' => true,
+                'revenueFormatted' => 'RM 500.00',
+                'profitFormatted' => 'RM 200.00',
+                'ordersCount' => 1,
+            ]);
     }
 }
