@@ -17,12 +17,15 @@ class AdminDashboardController extends Controller
             return redirect()->route('admin.pos.index');
         }
 
-        $today = Carbon::today();
+        $tz = 'Asia/Kuala_Lumpur';
+        $today = Carbon::today($tz);
+        $todayStart = $today->copy()->startOfDay();
+        $todayEnd = $today->copy()->endOfDay();
 
-        // Key Metrics
-        $todayOrdersCount = Order::whereDate('created_at', $today)->count();
+        // Key Metrics (strictly in Malaysia timezone Asia/Kuala_Lumpur)
+        $todayOrdersCount = Order::whereBetween('created_at', [$todayStart, $todayEnd])->count();
         $validStatuses = ['confirmed', 'processing', 'out_for_delivery', 'delivered'];
-        $todayRevenue = Order::whereDate('created_at', $today)
+        $todayRevenue = Order::whereBetween('created_at', [$todayStart, $todayEnd])
             ->whereIn('order_status', $validStatuses)
             ->sum('grand_total');
 
@@ -37,9 +40,9 @@ class AdminDashboardController extends Controller
             ->leftJoin('products', 'products.id', '=', 'order_items.product_id')
             ->whereIn('orders.order_status', $validStatuses);
 
-        // Current month confirmed sales breakdown (Monthly Data)
-        $monthStart = Carbon::now()->startOfMonth();
-        $monthEnd = Carbon::now()->endOfMonth();
+        // Current month confirmed sales breakdown (Monthly Data in MYT)
+        $monthStart = Carbon::now($tz)->startOfMonth();
+        $monthEnd = Carbon::now($tz)->endOfMonth();
 
         $monthlySales = (clone $salesProfitQuery)
             ->whereBetween('orders.created_at', [$monthStart, $monthEnd])
@@ -53,9 +56,9 @@ class AdminDashboardController extends Controller
         $monthlyProfit = round($monthlySaleRevenue - $monthlyPurchaseCost, 2);
         $monthlyProfitMargin = $monthlySaleRevenue > 0 ? round(($monthlyProfit / $monthlySaleRevenue) * 100, 1) : 0;
 
-        // Today's realized sales profit
+        // Today's realized sales profit (MYT)
         $todaySales = (clone $salesProfitQuery)
-            ->whereDate('orders.created_at', $today)
+            ->whereBetween('orders.created_at', [$todayStart, $todayEnd])
             ->selectRaw("
                 COALESCE(SUM(order_items.line_total), 0) as total_sale,
                 COALESCE(SUM(order_items.quantity * {$itemCostSql}), 0) as total_cost
@@ -108,15 +111,17 @@ class AdminDashboardController extends Controller
         $chartOrders = [];
 
         for ($i = 6; $i >= 0; $i--) {
-            $date = Carbon::today()->subDays($i);
+            $date = Carbon::today($tz)->subDays($i);
+            $dayStart = $date->copy()->startOfDay();
+            $dayEnd = $date->copy()->endOfDay();
             $dateStr = $date->format('M d');
             $chartDates[] = $dateStr;
 
-            $rev = Order::whereDate('created_at', $date)
+            $rev = Order::whereBetween('created_at', [$dayStart, $dayEnd])
                 ->whereIn('order_status', ['confirmed', 'processing', 'out_for_delivery', 'delivered'])
                 ->sum('grand_total');
 
-            $cnt = Order::whereDate('created_at', $date)->count();
+            $cnt = Order::whereBetween('created_at', [$dayStart, $dayEnd])->count();
 
             $chartRevenue[] = round($rev, 2);
             $chartOrders[] = $cnt;

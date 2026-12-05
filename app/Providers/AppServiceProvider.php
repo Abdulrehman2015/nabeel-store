@@ -22,6 +22,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        date_default_timezone_set('Asia/Kuala_Lumpur');
+        config(['app.timezone' => 'Asia/Kuala_Lumpur']);
+
         Schema::defaultStringLength(191);
 
         if (
