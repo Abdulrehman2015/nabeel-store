@@ -110,11 +110,22 @@ class AdminDashboardMetricsTest extends TestCase
         $response = $this->actingAs($admin)->get(route('admin.dashboard'));
 
         $response->assertStatus(200);
-        $response->assertSee("Today's Gross Profit", false);
+        $response->assertSee('Gross Profit');
         $response->assertSee('RM 40.00');
         $response->assertSee('+40% margin');
         $response->assertSee('Monthly Profit');
         $response->assertDontSee('RM 240.00');
         $response->assertDontSee('RM 600.00');
+
+        // 3. Filtering by last month's date range updates the KPI cards to that range
+        $rangeResponse = $this->actingAs($admin)->get(route('admin.dashboard', [
+            'start_date' => $lastMonthDate->format('Y-m-d'),
+            'end_date' => $lastMonthDate->format('Y-m-d'),
+        ]));
+
+        $rangeResponse->assertStatus(200);
+        $rangeResponse->assertSee('Date Revenue');
+        $rangeResponse->assertSee('RM 500.00');
+        $rangeResponse->assertSee('RM 200.00');
     }
 }

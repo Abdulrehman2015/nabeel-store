@@ -11,7 +11,7 @@ use Illuminate\Support\Carbon;
 
 class AdminDashboardController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         if (!auth()->user()->isAdmin()) {
             return redirect()->route('admin.pos.index');
@@ -19,13 +19,46 @@ class AdminDashboardController extends Controller
 
         $tz = 'Asia/Kuala_Lumpur';
         $today = Carbon::today($tz);
-        $todayStart = $today->copy()->startOfDay();
-        $todayEnd = $today->copy()->endOfDay();
 
-        // Key Metrics (strictly in Malaysia timezone Asia/Kuala_Lumpur)
-        $todayOrdersCount = Order::whereBetween('created_at', [$todayStart, $todayEnd])->count();
+        $rawStart = $request->query('start_date', $request->query('date'));
+        $rawEnd = $request->query('end_date', $rawStart);
+        $isFiltered = filled($rawStart);
+
+        if ($isFiltered) {
+            try {
+                $startDate = Carbon::parse($rawStart, $tz)->startOfDay();
+                $endDate = Carbon::parse($rawEnd ?: $rawStart, $tz)->startOfDay();
+            } catch (\Throwable $e) {
+                $startDate = $today->copy();
+                $endDate = $today->copy();
+                $isFiltered = false;
+            }
+            if ($startDate->gt($endDate)) {
+                [$startDate, $endDate] = [$endDate, $startDate];
+            }
+        } else {
+            $startDate = $today->copy();
+            $endDate = $today->copy();
+        }
+
+        $rangeStart = $startDate->copy()->startOfDay();
+        $rangeEnd = $endDate->copy()->endOfDay();
+        $isSingleDay = $startDate->isSameDay($endDate);
+        $isTodayRange = $isSingleDay && $startDate->isSameDay($today);
+        $rangeLabel = $isSingleDay
+            ? $startDate->format('D, M d, Y')
+            : $startDate->format('M d') . ' – ' . $endDate->format('M d, Y');
+        $rangeShortLabel = $isSingleDay
+            ? ($isTodayRange ? 'Today (' . $startDate->format('d M') . ')' : $startDate->format('d M Y'))
+            : $startDate->format('d M') . ' – ' . $endDate->format('d M');
+
+        $startDateInput = $startDate->format('Y-m-d');
+        $endDateInput = $endDate->format('Y-m-d');
+
+        // Key Metrics (strictly in Malaysia timezone Asia/Kuala_Lumpur for selected date/range)
+        $todayOrdersCount = Order::whereBetween('created_at', [$rangeStart, $rangeEnd])->count();
         $validStatuses = ['confirmed', 'processing', 'out_for_delivery', 'delivered'];
-        $todayRevenue = Order::whereBetween('created_at', [$todayStart, $todayEnd])
+        $todayRevenue = Order::whereBetween('created_at', [$rangeStart, $rangeEnd])
             ->whereIn('order_status', $validStatuses)
             ->sum('grand_total');
 
@@ -56,9 +89,9 @@ class AdminDashboardController extends Controller
         $monthlyProfit = round($monthlySaleRevenue - $monthlyPurchaseCost, 2);
         $monthlyProfitMargin = $monthlySaleRevenue > 0 ? round(($monthlyProfit / $monthlySaleRevenue) * 100, 1) : 0;
 
-        // Today's realized sales profit (MYT)
+        // Selected date/range realized sales profit (MYT)
         $todaySales = (clone $salesProfitQuery)
-            ->whereBetween('orders.created_at', [$todayStart, $todayEnd])
+            ->whereBetween('orders.created_at', [$rangeStart, $rangeEnd])
             ->selectRaw("
                 COALESCE(SUM(order_items.line_total), 0) as total_sale,
                 COALESCE(SUM(order_items.quantity * {$itemCostSql}), 0) as total_cost
@@ -82,8 +115,12 @@ class AdminDashboardController extends Controller
         $potentialInventoryProfit = round($totalInventoryValue - $totalInventoryCost, 2);
         $inventoryProfitMargin = $totalInventoryValue > 0 ? round(($potentialInventoryProfit / $totalInventoryValue) * 100, 1) : 0;
 
-        $pendingPaymentsCount = Order::where('order_status', 'pending_payment_verification')->count();
-        $pendingOrdersCount = Order::whereIn('order_status', ['confirmed', 'processing'])->count();
+        $pendingPaymentsCount = $isFiltered
+            ? Order::whereBetween('created_at', [$rangeStart, $rangeEnd])->where('order_status', 'pending_payment_verification')->count()
+            : Order::where('order_status', 'pending_payment_verification')->count();
+        $pendingOrdersCount = $isFiltered
+            ? Order::whereBetween('created_at', [$rangeStart, $rangeEnd])->whereIn('order_status', ['confirmed', 'processing'])->count()
+            : Order::whereIn('order_status', ['confirmed', 'processing'])->count();
 
         // Low stock products alert (<= individual low_stock_threshold, default 10)
         $hasThreshold = \Illuminate\Support\Facades\Schema::hasColumn('products', 'low_stock_threshold');
@@ -143,6 +180,13 @@ class AdminDashboardController extends Controller
         $totalOrdersCount = Order::count();
 
         return view('admin.dashboard', compact(
+            'isFiltered',
+            'isSingleDay',
+            'isTodayRange',
+            'rangeLabel',
+            'rangeShortLabel',
+            'startDateInput',
+            'endDateInput',
             'todayOrdersCount',
             'todayRevenue',
             'monthlySaleRevenue',

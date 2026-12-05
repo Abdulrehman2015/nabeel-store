@@ -19,10 +19,59 @@
         </div>
 
         <div class="flex items-center gap-2">
-            {{-- Date Chip --}}
-            <div class="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-2xs">
-                <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                <span>{{ now()->format('D, M d, Y') }}</span>
+            {{-- Interactive Date / Range Picker Chip --}}
+            <div class="relative" x-data="{
+                open: false,
+                startDate: '{{ $startDateInput }}',
+                endDate: '{{ $endDateInput }}',
+                applyPreset(start, end) {
+                    this.startDate = start;
+                    this.endDate = end;
+                    this.$nextTick(() => this.$refs.dateFilterForm.submit());
+                }
+            }" @click.outside="open = false">
+                <button
+                    type="button"
+                    @click="open = !open"
+                    class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border shadow-2xs transition cursor-pointer {{ $isFiltered && !$isTodayRange ? 'bg-sky-50 text-sky-700 border-sky-300 ring-2 ring-sky-100' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50' }}"
+                    title="Click to filter dashboard cards by date or date range"
+                >
+                    <svg class="w-3.5 h-3.5 {{ $isFiltered && !$isTodayRange ? 'text-sky-600' : 'text-slate-400' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    <span>{{ $rangeLabel }}</span>
+                    <svg class="w-3 h-3 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+
+                <div
+                    x-show="open"
+                    x-cloak
+                    x-transition
+                    class="absolute right-0 mt-2 w-72 bg-white rounded-2xl border border-slate-200 shadow-xl p-3.5 z-50"
+                >
+                    <div class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-2">Quick Select</div>
+                    <div class="grid grid-cols-2 gap-1.5 mb-3">
+                        <button type="button" @click="applyPreset('{{ now('Asia/Kuala_Lumpur')->format('Y-m-d') }}', '{{ now('Asia/Kuala_Lumpur')->format('Y-m-d') }}')" class="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-slate-700 transition cursor-pointer">Today</button>
+                        <button type="button" @click="applyPreset('{{ now('Asia/Kuala_Lumpur')->subDay()->format('Y-m-d') }}', '{{ now('Asia/Kuala_Lumpur')->subDay()->format('Y-m-d') }}')" class="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-slate-700 transition cursor-pointer">Yesterday</button>
+                        <button type="button" @click="applyPreset('{{ now('Asia/Kuala_Lumpur')->subDays(6)->format('Y-m-d') }}', '{{ now('Asia/Kuala_Lumpur')->format('Y-m-d') }}')" class="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-slate-700 transition cursor-pointer">Last 7 Days</button>
+                        <button type="button" @click="applyPreset('{{ now('Asia/Kuala_Lumpur')->startOfMonth()->format('Y-m-d') }}', '{{ now('Asia/Kuala_Lumpur')->format('Y-m-d') }}')" class="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-slate-700 transition cursor-pointer">This Month</button>
+                    </div>
+
+                    <form x-ref="dateFilterForm" action="{{ route('admin.dashboard') }}" method="GET" class="space-y-2.5 pt-2.5 border-t border-slate-100">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">From Date</label>
+                            <input type="date" name="start_date" x-model="startDate" required class="w-full text-xs font-semibold border-slate-300 rounded-lg py-1.5 px-2.5 focus:ring-sky-500 focus:border-sky-500">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">To Date</label>
+                            <input type="date" name="end_date" x-model="endDate" required class="w-full text-xs font-semibold border-slate-300 rounded-lg py-1.5 px-2.5 focus:ring-sky-500 focus:border-sky-500">
+                        </div>
+                        <div class="flex items-center gap-2 pt-1">
+                            <button type="submit" class="flex-1 py-1.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-lg transition cursor-pointer">Apply Range</button>
+                            @if($isFiltered)
+                                <a href="{{ route('admin.dashboard') }}" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold rounded-lg transition">Reset</a>
+                            @endif
+                        </div>
+                    </form>
+                </div>
             </div>
 
             {{-- Quick Order Link --}}
@@ -42,10 +91,10 @@
     {{-- 6 High-Density KPI Metric Cards (Includes Realized Profit) --}}
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-3.5">
         
-        {{-- 1. Today's Revenue --}}
+        {{-- 1. Selected Date / Range Revenue --}}
         <div class="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs hover:shadow-xs transition relative overflow-hidden">
             <div class="flex items-center justify-between">
-                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Today's Revenue</span>
+                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ $isTodayRange ? "Today's Revenue" : ($isSingleDay ? 'Date Revenue' : 'Range Revenue') }}</span>
                 <div class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 </div>
@@ -59,11 +108,11 @@
             </div>
         </div>
 
-        {{-- 2. Today's Gross Profit (Sale - Purchase = Profit) --}}
+        {{-- 2. Selected Date / Range Gross Profit (Sale - Purchase = Profit) --}}
         <div class="bg-white p-4 rounded-xl border border-emerald-200/90 shadow-2xs hover:shadow-xs transition relative overflow-hidden">
             <div class="flex items-center justify-between">
                 <div>
-                    <span class="text-[10px] font-extrabold text-emerald-800 uppercase tracking-wider block">Today's Gross Profit</span>
+                    <span class="text-[10px] font-extrabold text-emerald-800 uppercase tracking-wider block">{{ $isTodayRange ? "Today's Gross Profit" : ($isSingleDay ? 'Date Gross Profit' : 'Range Gross Profit') }}</span>
                     <span class="text-[9px] text-emerald-600 font-bold block">Sale &minus; Purchase</span>
                 </div>
                 <div class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center font-bold">
@@ -78,15 +127,15 @@
                     +{{ $todayProfitMargin }}% margin
                 </span>
                 <span class="text-slate-500 text-[10px]">
-                    Today ({{ now()->format('d M') }})
+                    {{ $rangeShortLabel }}
                 </span>
             </div>
         </div>
 
-        {{-- 2. Today's Orders --}}
+        {{-- 3. Selected Date / Range Orders --}}
         <div class="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs hover:shadow-xs transition relative overflow-hidden">
             <div class="flex items-center justify-between">
-                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Today's Orders</span>
+                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ $isTodayRange ? "Today's Orders" : ($isSingleDay ? 'Date Orders' : 'Range Orders') }}</span>
                 <div class="w-7 h-7 rounded-lg bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
                 </div>
