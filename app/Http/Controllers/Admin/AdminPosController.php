@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Category;
+use App\Models\CustomerUdharPayment;
 use App\Models\Order;
 use App\Models\OrderHistory;
 use App\Models\OrderItem;
@@ -96,13 +97,20 @@ class AdminPosController extends Controller
 
         $todayPosOrders = $todayPosQuery->get();
 
-        $todaySales = $todayPosOrders->sum('grand_total');
+        CustomerUdharPayment::ensureTableExists();
+        $todayUdharPayments = CustomerUdharPayment::whereDate('payment_date', today())->get();
+
+        $collectedFn = fn ($o) => max(0, (float) $o->advance_amount - (float) ($o->udhar_repaid_amount ?? 0));
+        $todaySales = round($todayPosOrders->sum($collectedFn) + (float) $todayUdharPayments->sum('amount'), 2);
         $todayTransactions = $todayPosOrders->count();
 
-        // Payment method breakdown for shift balancing
-        $cashSales = (clone $todayPosOrders)->where('payment_method', 'cash')->sum('grand_total');
-        $qrSales = (clone $todayPosOrders)->where('payment_method', 'duitnow_qr')->sum('grand_total');
-        $cardSales = (clone $todayPosOrders)->where('payment_method', 'card')->sum('grand_total');
+        // Payment method breakdown for shift balancing (includes udhar repayments collected today)
+        $cashSales = round($todayPosOrders->where('payment_method', 'cash')->sum($collectedFn)
+            + (float) $todayUdharPayments->where('payment_method', 'cash')->sum('amount'), 2);
+        $qrSales = round($todayPosOrders->where('payment_method', 'duitnow_qr')->sum($collectedFn)
+            + (float) $todayUdharPayments->where('payment_method', 'duitnow_qr')->sum('amount'), 2);
+        $cardSales = round($todayPosOrders->where('payment_method', 'card')->sum($collectedFn)
+            + (float) $todayUdharPayments->where('payment_method', 'card')->sum('amount'), 2);
 
         // Cashiers list for Admin view switch
         $allCashiers = $currentUser->isAdmin()
@@ -1033,10 +1041,17 @@ class AdminPosController extends Controller
 
         $orders = $query->with('items')->latest()->get();
 
-        $cash = (clone $orders)->where('payment_method', 'cash')->sum('grand_total');
-        $qr = (clone $orders)->where('payment_method', 'duitnow_qr')->sum('grand_total');
-        $card = (clone $orders)->where('payment_method', 'card')->sum('grand_total');
-        $total = $orders->sum('grand_total');
+        CustomerUdharPayment::ensureTableExists();
+        $todayUdharPayments = CustomerUdharPayment::whereDate('payment_date', $today)->get();
+        $collectedFn = fn ($o) => max(0, (float) $o->advance_amount - (float) ($o->udhar_repaid_amount ?? 0));
+
+        $cash = round($orders->where('payment_method', 'cash')->sum($collectedFn)
+            + (float) $todayUdharPayments->where('payment_method', 'cash')->sum('amount'), 2);
+        $qr = round($orders->where('payment_method', 'duitnow_qr')->sum($collectedFn)
+            + (float) $todayUdharPayments->where('payment_method', 'duitnow_qr')->sum('amount'), 2);
+        $card = round($orders->where('payment_method', 'card')->sum($collectedFn)
+            + (float) $todayUdharPayments->where('payment_method', 'card')->sum('amount'), 2);
+        $total = round($orders->sum($collectedFn) + (float) $todayUdharPayments->sum('amount'), 2);
 
         return response()->json([
             'cashier_name' => $user->name,

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\CustomerUdharPayment;
 use App\Models\Order;
 use App\Models\Product;
 use Illuminate\Http\JsonResponse;
@@ -56,11 +57,19 @@ class AdminDashboardController extends Controller
         $endDateInput = $endDate->format('Y-m-d');
 
         // Key Metrics (strictly in Malaysia timezone Asia/Kuala_Lumpur, excluding Staff POS consumption)
+        CustomerUdharPayment::ensureTableExists();
         $todayOrdersCount = Order::excludeStaffConsumption()->whereBetween('created_at', [$rangeStart, $rangeEnd])->count();
         $validStatuses = ['confirmed', 'processing', 'out_for_delivery', 'delivered'];
-        $todayRevenue = Order::excludeStaffConsumption()->whereBetween('created_at', [$rangeStart, $rangeEnd])
+        $collectedSql = CustomerUdharPayment::checkoutCollectedSql();
+        $checkoutRevenue = (float) Order::excludeStaffConsumption()
+            ->whereBetween('created_at', [$rangeStart, $rangeEnd])
             ->whereIn('order_status', $validStatuses)
-            ->sum('grand_total');
+            ->selectRaw("{$collectedSql} as total")
+            ->value('total');
+        $udharCollected = (float) CustomerUdharPayment::whereDate('payment_date', '>=', $rangeStart->toDateString())
+            ->whereDate('payment_date', '<=', $rangeEnd->toDateString())
+            ->sum('amount');
+        $todayRevenue = round($checkoutRevenue + $udharCollected, 2);
 
         // Check if purchase_price exists in DB schema (handles legacy / unmigrated hosting gracefully)
         $hasPurchasePrice = \Illuminate\Support\Facades\Schema::hasColumn('products', 'purchase_price');
@@ -180,9 +189,13 @@ class AdminDashboardController extends Controller
             $dateStr = $date->format('M d');
             $chartDates[] = $dateStr;
 
-            $rev = Order::excludeStaffConsumption()->whereBetween('created_at', [$dayStart, $dayEnd])
+            $dayCheckoutRev = (float) Order::excludeStaffConsumption()
+                ->whereBetween('created_at', [$dayStart, $dayEnd])
                 ->whereIn('order_status', ['confirmed', 'processing', 'out_for_delivery', 'delivered'])
-                ->sum('grand_total');
+                ->selectRaw("{$collectedSql} as total")
+                ->value('total');
+            $dayUdharRev = (float) CustomerUdharPayment::whereDate('payment_date', $date->toDateString())->sum('amount');
+            $rev = $dayCheckoutRev + $dayUdharRev;
 
             $cnt = Order::excludeStaffConsumption()->whereBetween('created_at', [$dayStart, $dayEnd])->count();
 

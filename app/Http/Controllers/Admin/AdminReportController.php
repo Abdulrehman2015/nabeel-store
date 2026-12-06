@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Models\CustomerUdharPayment;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
@@ -218,7 +219,13 @@ class AdminReportController extends Controller
         $ordersQuery = Order::excludeStaffConsumption()->whereNotIn('order_status', ['cancelled', 'refunded', 'returned', 'payment_rejected'])
             ->whereBetween('created_at', [$startDate, $endDate]);
 
-        $totalRevenue = (float) $ordersQuery->sum('grand_total');
+        CustomerUdharPayment::ensureTableExists();
+        $collectedSql = CustomerUdharPayment::checkoutCollectedSql();
+        $checkoutRevenue = (float) (clone $ordersQuery)->selectRaw("{$collectedSql} as total")->value('total');
+        $udharCollected = (float) CustomerUdharPayment::whereDate('payment_date', '>=', $startDate->toDateString())
+            ->whereDate('payment_date', '<=', $endDate->toDateString())
+            ->sum('amount');
+        $totalRevenue = round($checkoutRevenue + $udharCollected, 2);
         $totalOrders = (int) $ordersQuery->count();
 
         // Calculate Units Sold and COGS
@@ -371,18 +378,34 @@ class AdminReportController extends Controller
      */
     private function getDailyTrend(Carbon $startDate, Carbon $endDate): array
     {
+        $collectedSql = CustomerUdharPayment::checkoutCollectedSql();
         $dailyData = DB::table('orders')
             ->whereNotIn('order_status', ['cancelled', 'refunded', 'returned', 'payment_rejected'])
+            ->where(function ($q) {
+                $q->whereNull('delivery_zone')->orWhere('delivery_zone', '!=', 'staff_consumption');
+            })
+            ->where('order_number', 'NOT LIKE', 'STF-%')
             ->whereBetween('created_at', [$startDate, $endDate])
             ->select(
                 DB::raw('DATE(created_at) as order_date'),
-                DB::raw('SUM(grand_total) as daily_revenue'),
+                DB::raw("{$collectedSql} as daily_revenue"),
                 DB::raw('COUNT(id) as daily_orders')
             )
             ->groupBy(DB::raw('DATE(created_at)'))
             ->orderBy('order_date')
             ->get()
             ->keyBy('order_date');
+
+        $dailyUdhar = DB::table('customer_udhar_payments')
+            ->whereDate('payment_date', '>=', $startDate->toDateString())
+            ->whereDate('payment_date', '<=', $endDate->toDateString())
+            ->select(
+                DB::raw('DATE(payment_date) as pay_date'),
+                DB::raw('SUM(amount) as udhar_revenue')
+            )
+            ->groupBy(DB::raw('DATE(payment_date)'))
+            ->get()
+            ->keyBy('pay_date');
 
         $labels = [];
         $revenues = [];
@@ -396,7 +419,9 @@ class AdminReportController extends Controller
             while ($current->lte($endDate)) {
                 $dStr = $current->format('Y-m-d');
                 $labels[] = $current->format('d M');
-                $revenues[] = isset($dailyData[$dStr]) ? round((float) $dailyData[$dStr]->daily_revenue, 2) : 0;
+                $revDay = (isset($dailyData[$dStr]) ? (float) $dailyData[$dStr]->daily_revenue : 0)
+                    + (isset($dailyUdhar[$dStr]) ? (float) $dailyUdhar[$dStr]->udhar_revenue : 0);
+                $revenues[] = round($revDay, 2);
                 $ordersCounts[] = isset($dailyData[$dStr]) ? (int) $dailyData[$dStr]->daily_orders : 0;
                 $current->addDay();
             }
@@ -445,8 +470,12 @@ class AdminReportController extends Controller
             return $o->delivery_zone !== 'pos_counter' && !str_starts_with($o->order_number, 'POS-');
         });
 
-        $posRevenue = (float) $posOrders->sum('grand_total');
-        $onlineRevenue = (float) $onlineOrders->sum('grand_total');
+        $collectedFn = fn ($o) => max(0, (float) $o->advance_amount - (float) ($o->udhar_repaid_amount ?? 0));
+        $udharCollected = (float) CustomerUdharPayment::whereDate('payment_date', '>=', $startDate->toDateString())
+            ->whereDate('payment_date', '<=', $endDate->toDateString())
+            ->sum('amount');
+        $posRevenue = round($posOrders->sum($collectedFn) + $udharCollected, 2);
+        $onlineRevenue = round($onlineOrders->sum($collectedFn), 2);
         $total = $posRevenue + $onlineRevenue;
 
         return [

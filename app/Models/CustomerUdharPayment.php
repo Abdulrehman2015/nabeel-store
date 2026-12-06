@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
@@ -75,8 +76,41 @@ class CustomerUdharPayment extends Model
                     $table->index(['user_id', 'payment_date']);
                 });
             }
+
+            if (Schema::hasTable('orders') && !Schema::hasColumn('orders', 'udhar_repaid_amount')) {
+                Schema::table('orders', function (Blueprint $table) {
+                    $table->decimal('udhar_repaid_amount', 10, 2)->default(0.00)->after('balance_amount');
+                });
+
+                $payments = DB::table('customer_udhar_payments')->get(['allocated_orders']);
+                foreach ($payments as $p) {
+                    $allocs = json_decode($p->allocated_orders ?? '[]', true);
+                    if (!is_array($allocs)) {
+                        continue;
+                    }
+                    foreach ($allocs as $alloc) {
+                        $oid = $alloc['order_id'] ?? null;
+                        $applied = (float) ($alloc['applied'] ?? 0);
+                        if ($oid && $applied > 0) {
+                            DB::table('orders')->where('id', $oid)->increment('udhar_repaid_amount', $applied);
+                        }
+                    }
+                }
+            }
         } catch (\Throwable $e) {
             Log::warning('Ensure customer_udhar_payments table notice: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * SQL expression for initial cash/payment collected on an order at checkout
+     * (excludes unpaid udhar and excludes subsequent udhar repayments).
+     */
+    public static function checkoutCollectedSql(string $tablePrefix = ''): string
+    {
+        $adv = $tablePrefix ? "{$tablePrefix}.advance_amount" : 'advance_amount';
+        $rep = $tablePrefix ? "{$tablePrefix}.udhar_repaid_amount" : 'udhar_repaid_amount';
+
+        return "COALESCE(SUM(CASE WHEN {$adv} > COALESCE({$rep}, 0) THEN {$adv} - COALESCE({$rep}, 0) ELSE 0 END), 0)";
     }
 }

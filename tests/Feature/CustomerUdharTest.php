@@ -137,4 +137,102 @@ class CustomerUdharTest extends TestCase
         $this->assertEquals(120.00, (float) $payment->previous_pending);
         $this->assertEquals(40.00, (float) $payment->remaining_pending);
     }
+
+    public function test_unpaid_udhar_is_excluded_from_sales_until_repaid_across_multiple_orders(): void
+    {
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'is_active' => true,
+        ]);
+
+        $customer = User::factory()->create([
+            'name' => 'Mota',
+            'phone' => '01122334455',
+            'role' => 'customer',
+            'is_active' => true,
+        ]);
+
+        $category = Category::create([
+            'name' => 'Snacks',
+            'slug' => 'snacks',
+            'is_active' => true,
+        ]);
+
+        $item1 = Product::create([
+            'name' => 'Snack 1RM',
+            'slug' => 'snack-1rm',
+            'sku' => 'SNK-1',
+            'category_id' => $category->id,
+            'price' => 1.00,
+            'purchase_price' => 0.70,
+            'stock_quantity' => 50,
+            'is_active' => true,
+        ]);
+
+        $item350 = Product::create([
+            'name' => 'Snack 3.50RM',
+            'slug' => 'snack-350rm',
+            'sku' => 'SNK-350',
+            'category_id' => $category->id,
+            'price' => 3.50,
+            'purchase_price' => 2.50,
+            'stock_quantity' => 50,
+            'is_active' => true,
+        ]);
+
+        // Place 3 Udhar orders: 1.00, 3.50, 3.50 = 8.00 total unpaid udhar
+        foreach ([$item1, $item350, $item350] as $prod) {
+            $this->actingAs($admin)->postJson(route('admin.pos.checkout'), [
+                'pos_mode' => 'store',
+                'user_id' => $customer->id,
+                'customer_name' => $customer->name,
+                'customer_phone' => $customer->phone,
+                'customer_email' => $customer->email,
+                'payment_method' => 'udhar',
+                'paid_amount' => 0.00,
+                'items' => [['id' => $prod->id, 'quantity' => 1]],
+            ])->assertOk();
+        }
+
+        // Before any payment, Dashboard & POS shift summary sales MUST be 0.00
+        $this->actingAs($admin)
+            ->getJson(route('admin.dashboard', ['ajax' => 1]))
+            ->assertOk()
+            ->assertJson(['revenueFormatted' => 'RM 0.00']);
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.pos.shift-summary'))
+            ->assertOk()
+            ->assertJson(['total_sales' => 0]);
+
+        // Customer returns RM 5.00 today
+        $this->actingAs($admin)->post(route('admin.customers.udhar-payment', $customer), [
+            'amount' => 5.00,
+            'payment_method' => 'cash',
+            'payment_date' => now()->toDateString(),
+            'notes' => 'Partial udhar repayment of 5 RM',
+        ])->assertRedirect();
+
+        // Orders should be settled FIFO: 1.00 paid, 3.50 paid, 0.50 paid (3.00 pending)
+        $orders = Order::where('user_id', $customer->id)->orderBy('id')->get();
+        $this->assertEquals(0.00, (float) $orders[0]->balance_amount);
+        $this->assertEquals(0.00, (float) $orders[1]->balance_amount);
+        $this->assertEquals(0.50, (float) $orders[2]->advance_amount);
+        $this->assertEquals(3.00, (float) $orders[2]->balance_amount);
+        $this->assertEquals('partial', $orders[2]->payment_status);
+
+        // Now Dashboard & POS shift summary MUST show RM 5.00 in sales (not 8.00!)
+        $this->actingAs($admin)
+            ->getJson(route('admin.dashboard', ['ajax' => 1]))
+            ->assertOk()
+            ->assertJson(['revenueFormatted' => 'RM 5.00']);
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.pos.shift-summary'))
+            ->assertOk()
+            ->assertJson([
+                'total_sales' => 5,
+                'cash_sales' => 5,
+            ]);
+    }
 }

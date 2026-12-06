@@ -36,6 +36,7 @@ class Order extends Model
         'advance_percentage',
         'advance_amount',
         'balance_amount',
+        'udhar_repaid_amount',
         'payment_method',
         'payment_reference',
         'payment_proof_path',
@@ -63,6 +64,7 @@ class Order extends Model
         'advance_percentage' => 'decimal:2',
         'advance_amount' => 'decimal:2',
         'balance_amount' => 'decimal:2',
+        'udhar_repaid_amount' => 'decimal:2',
         'payment_verified_at' => 'datetime',
         'accepted_policy_versions' => 'array',
     ];

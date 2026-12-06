@@ -260,6 +260,7 @@ class AdminCustomerController extends Controller
 
                 $order->advance_amount = $newPaid;
                 $order->balance_amount = $newBalance;
+                $order->udhar_repaid_amount = round((float) ($order->udhar_repaid_amount ?? 0) + $apply, 2);
                 $order->payment_status = $newPaymentStatus;
                 if ($newBalance <= 0 && !$order->payment_verified_at) {
                     $order->payment_verified_at = now();
