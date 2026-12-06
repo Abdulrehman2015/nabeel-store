@@ -1210,7 +1210,7 @@
 
                 {{-- 5. Payment Engine & Complete Sale CTA (Anchored Bottom within Viewport) --}}
                 <div class="p-3 sm:p-4 bg-white border-t border-slate-200 space-y-2.5" :class="layoutView === 'scanner_table' ? 'sm:space-y-3' : ''">
-                    <div class="grid gap-1 p-0.5 bg-slate-100 rounded-xl text-xs font-bold" :class="posMode === 'staff' ? 'grid-cols-4' : 'grid-cols-3'">
+                    <div class="grid gap-1 p-0.5 bg-slate-100 rounded-xl text-xs font-bold grid-cols-4">
                         <button 
                             type="button" 
                             x-show="posMode === 'staff'"
@@ -1247,6 +1247,16 @@
                         >
                             <span>💳</span>
                             <span>Card</span>
+                        </button>
+                        <button 
+                            type="button" 
+                            x-show="posMode === 'store'"
+                            @click="paymentMethod = 'udhar'; udharPaidNow = 0" 
+                            :class="paymentMethod === 'udhar' ? 'bg-rose-600 text-white shadow-2xs font-extrabold' : 'text-rose-600 hover:bg-rose-50'"
+                            class="py-1 rounded-lg transition text-center cursor-pointer flex items-center justify-center gap-1 text-[11px]"
+                        >
+                            <span>📒</span>
+                            <span>Udhar</span>
                         </button>
                     </div>
 
@@ -1326,11 +1336,50 @@
                         >
                     </div>
 
+                    {{-- 4. UDHAR / CREDIT CONTROLS --}}
+                    <div x-show="posMode === 'store' && paymentMethod === 'udhar'" class="p-2.5 bg-rose-50/90 border border-rose-200 rounded-xl space-y-2 text-xs">
+                        <template x-if="!customer.id">
+                            <div class="flex items-center justify-between gap-2 text-rose-800">
+                                <span class="text-[11px] font-bold">Select a customer for Udhar!</span>
+                                <button type="button" @click="showCustomerModal = true" class="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[10px] font-extrabold cursor-pointer">
+                                    Select Customer
+                                </button>
+                            </div>
+                        </template>
+                        <template x-if="customer.id">
+                            <div class="space-y-1.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <label class="text-[11px] font-bold text-slate-700">Paid Now (Advance):</label>
+                                    <div class="relative w-32">
+                                        <span class="absolute inset-y-0 left-0 pl-2 flex items-center text-[10px] font-bold text-slate-400">RM</span>
+                                        <input 
+                                            type="number" 
+                                            min="0" 
+                                            :max="grandTotal"
+                                            step="0.50" 
+                                            x-model.number="udharPaidNow"
+                                            class="w-full pl-7 pr-1.5 py-1 text-right font-black text-xs border-rose-300 rounded-lg focus:ring-rose-500 bg-white"
+                                        >
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-3 gap-1">
+                                    <button type="button" @click="udharPaidNow = 0" class="py-0.5 px-1 text-[10px] font-bold bg-white hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-md cursor-pointer">RM 0 (Full Udhar)</button>
+                                    <button type="button" @click="udharPaidNow = Number((grandTotal / 2).toFixed(2))" class="py-0.5 px-1 text-[10px] font-bold bg-white hover:bg-rose-100 border border-rose-200 text-slate-700 rounded-md cursor-pointer">50%</button>
+                                    <button type="button" @click="udharPaidNow = grandTotal" class="py-0.5 px-1 text-[10px] font-bold bg-white hover:bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-md cursor-pointer">Full Paid</button>
+                                </div>
+                                <div class="p-1.5 rounded-lg bg-white border border-rose-200 flex items-center justify-between">
+                                    <span class="text-[10px] font-extrabold uppercase text-rose-700">Pending Udhar:</span>
+                                    <span class="text-sm font-black text-rose-700">RM <span x-text="Math.max(0, grandTotal - (Number(udharPaidNow) || 0)).toFixed(2)"></span></span>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
                     {{-- Primary Complete Sale Button (ALWAYS VISIBLE IN VIEWPORT) --}}
                     <button 
                         type="button" 
                         @click="processCheckout()" 
-                        :disabled="cart.length === 0 || isProcessing || (posMode === 'store' && paymentMethod === 'cash' && changeDue < 0) || (posMode === 'staff' && selectedStaffMembers.length === 0)"
+                        :disabled="cart.length === 0 || isProcessing || (posMode === 'store' && paymentMethod === 'cash' && changeDue < 0) || (posMode === 'store' && paymentMethod === 'udhar' && !customer.id) || (posMode === 'staff' && selectedStaffMembers.length === 0)"
                         :class="posMode === 'staff' ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/25' : 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/25'"
                         class="w-full py-2.5 px-3 active:scale-98 disabled:opacity-50 disabled:pointer-events-none text-white rounded-xl text-xs sm:text-sm font-black shadow-md flex items-center justify-center gap-2 transition cursor-pointer"
                     >
@@ -2800,6 +2849,7 @@ function posApp() {
         // Payment State
         paymentMethod: 'cash',
         amountTendered: 0,
+        udharPaidNow: 0,
         discountAmount: 0,
         paymentReference: '',
         isProcessing: false,
@@ -3698,6 +3748,12 @@ function posApp() {
                 return;
             }
 
+            if (this.posMode === 'store' && this.paymentMethod === 'udhar' && !this.customer.id) {
+                alert('Please select or create a customer for Udhar / Credit orders.');
+                this.showCustomerModal = true;
+                return;
+            }
+
             this.isProcessing = true;
 
             try {
@@ -3715,6 +3771,7 @@ function posApp() {
                         ? (this.paymentMethod === 'cash' ? 'cash' : (this.paymentMethod === 'duitnow_qr' ? 'duitnow_qr' : (this.paymentMethod === 'card' ? 'card' : 'staff_expense')))
                         : this.paymentMethod,
                     amount_tendered: Number(this.amountTendered) || this.grandTotal,
+                    paid_amount: this.paymentMethod === 'udhar' ? Math.min(this.grandTotal, Math.max(0, Number(this.udharPaidNow) || 0)) : this.grandTotal,
                     discount_amount: Number(this.discountAmount) || 0,
                     customer_name: this.posMode === 'staff' ? ('Staff: ' + this.selectedStaffMembers.join(', ')) : this.customer.name,
                     customer_phone: this.posMode === 'staff' ? 'Staff Consumption' : this.customer.phone,
@@ -3815,6 +3872,7 @@ function posApp() {
             this.discountAmount = 0;
             this.paymentReference = '';
             this.amountTendered = 0;
+            this.udharPaidNow = 0;
             this.resetCustomer();
             this.$nextTick(() => {
                 this.focusBarcodeInput();

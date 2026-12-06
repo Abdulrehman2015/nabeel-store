@@ -131,6 +131,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::delete('customers/delete-all', [AdminCustomerController::class, 'deleteAll'])->name('customers.delete-all')->middleware('admin.only');
     Route::get('customers', [AdminCustomerController::class, 'index'])->name('customers.index');
     Route::get('customers/{user}', [AdminCustomerController::class, 'show'])->name('customers.show');
+    Route::post('customers/{user}/udhar-payment', [AdminCustomerController::class, 'storeUdharPayment'])->name('customers.udhar-payment');
     Route::post('customers/{user}/toggle-status', [AdminCustomerController::class, 'toggleStatus'])->name('customers.toggle-status');
     Route::delete('customers/{user}', [AdminCustomerController::class, 'destroy'])->name('customers.destroy')->middleware('admin.only');
 

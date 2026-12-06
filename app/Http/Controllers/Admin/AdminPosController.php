@@ -159,8 +159,9 @@ class AdminPosController extends Controller
             'items.*.unit_price' => 'nullable|numeric|min:0',
             'items.*.original_price' => 'nullable|numeric|min:0',
             'items.*.discount_price' => 'nullable|numeric|min:0',
-            'payment_method' => 'required|string|in:cash,duitnow_qr,card,staff_expense',
+            'payment_method' => 'required|string|in:cash,duitnow_qr,card,udhar,staff_expense',
             'amount_tendered' => 'nullable|numeric|min:0',
+            'paid_amount' => 'nullable|numeric|min:0',
             'discount_amount' => 'nullable|numeric|min:0',
             'customer_name' => 'nullable|string|max:100',
             'customer_phone' => 'nullable|string|max:30',
@@ -306,8 +307,54 @@ class AdminPosController extends Controller
             $discountAmount = min($calculatedSubtotal, (float) ($validated['discount_amount'] ?? 0));
             $grandTotal = round(max(0, $calculatedSubtotal - $discountAmount), 2);
 
-            $tendered = (float) ($validated['amount_tendered'] ?? $grandTotal);
-            $changeDue = max(0, round($tendered - $grandTotal, 2));
+            // Resolve customer user_id (auto-link by phone/email if cashier typed details without selecting)
+            $customerUserId = $validated['user_id'] ?? null;
+            if (!$isStaffPos && !$customerUserId) {
+                $phoneInput = trim($validated['customer_phone'] ?? '');
+                $emailInput = trim($validated['customer_email'] ?? '');
+                if (($phoneInput !== '' && $phoneInput !== '-') || ($emailInput !== '' && $emailInput !== 'pos@nandjminimart.com')) {
+                    $matchedCustomer = User::where('role', 'customer')
+                        ->where(function ($q) use ($phoneInput, $emailInput) {
+                            if ($phoneInput !== '' && $phoneInput !== '-') {
+                                $q->orWhere('phone', $phoneInput);
+                            }
+                            if ($emailInput !== '' && $emailInput !== 'pos@nandjminimart.com') {
+                                $q->orWhere('email', $emailInput);
+                            }
+                        })
+                        ->first();
+                    if ($matchedCustomer) {
+                        $customerUserId = $matchedCustomer->id;
+                    }
+                }
+            }
+
+            $isUdhar = !$isStaffPos && $validated['payment_method'] === 'udhar';
+            if ($isUdhar && !$customerUserId) {
+                throw new \Illuminate\Validation\ValidationException(
+                    \Illuminate\Support\Facades\Validator::make([], []),
+                    response()->json([
+                        'success' => false,
+                        'message' => 'Please select or create a customer for Udhar / Credit orders.',
+                    ], 422)
+                );
+            }
+
+            if ($isUdhar) {
+                $paidNow = round(min($grandTotal, max(0, (float) ($validated['paid_amount'] ?? 0))), 2);
+                $balanceAmount = round(max(0, $grandTotal - $paidNow), 2);
+                $advancePercentage = $grandTotal > 0 ? round(($paidNow / $grandTotal) * 100, 2) : 0.00;
+                $paymentStatus = $balanceAmount <= 0 ? 'verified' : ($paidNow > 0 ? 'partial' : 'unpaid');
+                $tendered = $paidNow;
+                $changeDue = 0.00;
+            } else {
+                $paidNow = $grandTotal;
+                $balanceAmount = 0.00;
+                $advancePercentage = 100.00;
+                $paymentStatus = 'verified';
+                $tendered = (float) ($validated['amount_tendered'] ?? $grandTotal);
+                $changeDue = max(0, round($tendered - $grandTotal, 2));
+            }
 
             // Generate POS Order Number (STF- for Staff POS, POS- for Store POS)
             $year = date('Y');
@@ -346,12 +393,14 @@ class AdminPosController extends Controller
                 }
                 if ($validated['payment_method'] === 'cash') {
                     $notes .= ' Tendered: RM ' . number_format($tendered, 2) . ', Change: RM ' . number_format($changeDue, 2);
+                } elseif ($isUdhar) {
+                    $notes .= ' Udhar Order — Paid Now: RM ' . number_format($paidNow, 2) . ', Pending Udhar: RM ' . number_format($balanceAmount, 2);
                 }
             }
 
             $order = Order::create([
                 'order_number' => $orderNumber,
-                'user_id' => $validated['user_id'] ?? null,
+                'user_id' => $customerUserId,
                 'cashier_id' => auth()->id(),
                 'customer_name' => $customerName,
                 'customer_phone' => $customerPhone,
@@ -369,15 +418,15 @@ class AdminPosController extends Controller
                 'floor_charge' => 0.00,
                 'delivery_charge' => 0.00,
                 'grand_total' => $grandTotal,
-                'advance_percentage' => 100.00,
-                'advance_amount' => $grandTotal,
-                'balance_amount' => 0.00,
+                'advance_percentage' => $advancePercentage,
+                'advance_amount' => $paidNow,
+                'balance_amount' => $balanceAmount,
                 'payment_method' => $validated['payment_method'],
                 'payment_reference' => ($isStaffPos ? 'STF-' : 'POS-') . strtoupper($validated['payment_method']) . '-' . strtoupper(Str::random(6)),
                 'payment_proof_path' => null,
-                'payment_status' => 'verified',
-                'payment_verified_at' => now(),
-                'payment_verified_by' => auth()->id(),
+                'payment_status' => $paymentStatus,
+                'payment_verified_at' => $paymentStatus === 'verified' ? now() : null,
+                'payment_verified_by' => $paymentStatus === 'verified' ? auth()->id() : null,
                 'order_status' => 'delivered',
                 'internal_notes' => $notes,
                 'ip_address' => request()->ip(),
@@ -419,6 +468,9 @@ class AdminPosController extends Controller
                 'order_id' => $order->id,
                 'order_number' => $order->order_number,
                 'grand_total' => $order->grand_total,
+                'paid_amount' => $order->advance_amount,
+                'balance_amount' => $order->balance_amount,
+                'payment_status' => $order->payment_status,
                 'subtotal' => $calculatedSubtotal,
                 'discount' => $discountAmount,
                 'tendered' => $tendered,

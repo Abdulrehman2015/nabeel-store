@@ -3,7 +3,7 @@
 @section('title', 'Customer Profile: ' . $user->name)
 
 @section('content')
-<div class="max-w-6xl mx-auto space-y-6">
+<div class="max-w-7xl mx-auto space-y-6">
     <!-- Top Action Bar -->
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
@@ -60,11 +60,16 @@
             ->map(fn($w) => strtoupper(substr($w, 0, 1)))
             ->take(2)
             ->join('') ?: 'CU';
-        $totalSpent = $user->orders->where('payment_status', 'verified')->sum('total_amount');
+        $hasPendingUdhar = ($allTimeStats['pending_udhar'] ?? 0) > 0;
+        $periodLabel = match ($filter) {
+            'monthly' => \Carbon\Carbon::createFromFormat('Y-m', $month)->format('F Y'),
+            'date_range' => ($startDate ?: 'Start') . ' to ' . ($endDate ?: 'Today'),
+            default => 'All Time',
+        };
     @endphp
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <!-- Left Col: Profile & Address Details -->
+        <!-- Left Col: Profile, Receive Udhar Payment & Address Details -->
         <div class="space-y-6">
             
             <!-- Customer Card -->
@@ -122,6 +127,86 @@
                 </div>
             </div>
 
+            <!-- Receive Udhar Payment (Deduct Udhar) Card -->
+            <div class="bg-white rounded-2xl shadow-xs border {{ $hasPendingUdhar ? 'border-rose-200 ring-1 ring-rose-500/10' : 'border-slate-200/90' }} p-5 sm:p-6 space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div>
+                        <h4 class="text-xs font-black text-slate-900 uppercase tracking-wider">Receive Udhar Payment</h4>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Deduct returned amount &amp; log payment record</p>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black {{ $hasPendingUdhar ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200' }}">
+                        {{ $hasPendingUdhar ? 'Due: ' . format_currency($allTimeStats['pending_udhar']) : 'Settled' }}
+                    </span>
+                </div>
+
+                @if($hasPendingUdhar)
+                    <form action="{{ route('admin.customers.udhar-payment', $user) }}" method="POST" class="space-y-3" x-data="{ payAmount: '' }">
+                        @csrf
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="text-[11px] font-bold text-slate-700">Amount Returned (RM)</label>
+                                <button type="button" @click="payAmount = '{{ number_format($allTimeStats['pending_udhar'], 2, '.', '') }}'" class="text-[10px] font-extrabold text-sky-600 hover:text-sky-700 cursor-pointer">
+                                    Pay Full ({{ format_currency($allTimeStats['pending_udhar']) }})
+                                </button>
+                            </div>
+                            <input
+                                type="number"
+                                name="amount"
+                                x-model="payAmount"
+                                step="0.01"
+                                min="0.01"
+                                max="{{ number_format($allTimeStats['pending_udhar'], 2, '.', '') }}"
+                                required
+                                placeholder="e.g. 50.00"
+                                class="w-full text-sm font-black text-slate-900 border-slate-300 rounded-xl py-2 px-3 focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500"
+                            >
+                        </div>
+
+                        <div>
+                            <label class="text-[11px] font-bold text-slate-700 block mb-1">Deduct Against Order</label>
+                            <select name="order_id" class="w-full text-xs font-semibold border-slate-300 rounded-xl py-2 px-3 focus:ring-sky-500">
+                                <option value="">Auto-deduct Oldest Pending Orders (FIFO)</option>
+                                @foreach($pendingOrders as $po)
+                                    <option value="{{ $po->id }}">
+                                        {{ $po->order_number }} — Pending {{ format_currency($po->balance_amount) }} ({{ $po->created_at->format('M d') }})
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="text-[11px] font-bold text-slate-700 block mb-1">Method</label>
+                                <select name="payment_method" class="w-full text-xs font-semibold border-slate-300 rounded-xl py-2 px-2.5">
+                                    <option value="cash">Cash</option>
+                                    <option value="duitnow_qr">DuitNow QR</option>
+                                    <option value="bank_transfer">Bank Transfer</option>
+                                    <option value="card">Card</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-[11px] font-bold text-slate-700 block mb-1">Date</label>
+                                <input type="date" name="payment_date" value="{{ now()->format('Y-m-d') }}" class="w-full text-xs font-semibold border-slate-300 rounded-xl py-2 px-2.5">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="text-[11px] font-bold text-slate-700 block mb-1">Note (Optional)</label>
+                            <input type="text" name="notes" placeholder="e.g. Customer paid cash at counter" class="w-full text-xs border-slate-300 rounded-xl py-2 px-3">
+                        </div>
+
+                        <button type="submit" class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-black shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+                            <span>Deduct Udhar &amp; Save Record</span>
+                        </button>
+                    </form>
+                @else
+                    <div class="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl text-center text-xs text-emerald-800 font-semibold">
+                        No pending udhar remaining for this customer.
+                    </div>
+                @endif
+            </div>
+
             <!-- Saved Delivery Addresses Card -->
             <div class="bg-white rounded-2xl shadow-xs border border-slate-200/90 p-5 sm:p-6 space-y-4">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -158,29 +243,100 @@
             </div>
         </div>
 
-        <!-- Right Col: Lifetime Stats & Order History -->
+        <!-- Right Col: Filters, Udhar KPI Cards, Order History & Udhar Ledger -->
         <div class="lg:col-span-2 space-y-6">
-            
-            <!-- Lifetime Spending Stats -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+
+            <!-- Filter Bar: All Time, Monthly, Date Range, Pending Udhar Only -->
+            <form method="GET" action="{{ route('admin.customers.show', $user) }}" class="bg-white rounded-2xl shadow-xs border border-slate-200/90 p-4 space-y-3" x-data="{ mode: '{{ $filter }}' }">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" @click="mode = 'all_time'" :class="mode === 'all_time' ? 'bg-slate-900 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer">
+                            All Time
+                        </button>
+                        <button type="button" @click="mode = 'monthly'" :class="mode === 'monthly' ? 'bg-sky-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer">
+                            Monthly Udhar
+                        </button>
+                        <button type="button" @click="mode = 'date_range'" :class="mode === 'date_range' ? 'bg-indigo-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer">
+                            Date Range
+                        </button>
+                        <input type="hidden" name="filter" :value="mode">
+                    </div>
+
+                    <label class="inline-flex items-center gap-2 text-xs font-bold text-rose-700 bg-rose-50 px-3 py-1.5 rounded-xl border border-rose-200 cursor-pointer">
+                        <input type="checkbox" name="only_pending" value="1" {{ $onlyPending ? 'checked' : '' }} class="rounded border-rose-300 text-rose-600 focus:ring-rose-500">
+                        <span>Pending Udhar Only</span>
+                    </label>
+                </div>
+
+                <div class="flex flex-wrap items-end gap-3 pt-1">
+                    <div x-show="mode === 'monthly'" class="flex items-center gap-2">
+                        <div>
+                            <label class="text-[10px] font-bold text-slate-500 uppercase block mb-1">Select Month</label>
+                            <input type="month" name="month" value="{{ $month }}" class="text-xs font-bold border-slate-300 rounded-xl py-1.5 px-3">
+                        </div>
+                    </div>
+
+                    <div x-show="mode === 'date_range'" class="flex flex-wrap items-center gap-2">
+                        <div>
+                            <label class="text-[10px] font-bold text-slate-500 uppercase block mb-1">From Date</label>
+                            <input type="date" name="start_date" value="{{ $startDate }}" class="text-xs font-bold border-slate-300 rounded-xl py-1.5 px-3">
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-bold text-slate-500 uppercase block mb-1">To Date</label>
+                            <input type="date" name="end_date" value="{{ $endDate }}" class="text-xs font-bold border-slate-300 rounded-xl py-1.5 px-3">
+                        </div>
+                    </div>
+
+                    <button type="submit" class="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition cursor-pointer">
+                        Apply Filter
+                    </button>
+
+                    @if($filter !== 'all_time' || $onlyPending)
+                        <a href="{{ route('admin.customers.show', $user) }}" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition">
+                            Reset
+                        </a>
+                    @endif
+                </div>
+            </form>
+
+            <!-- Udhar & Spending Summary Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                {{-- Total Pending Udhar (All-Time + Filtered if different) --}}
+                <div class="p-4 rounded-2xl border shadow-xs {{ $hasPendingUdhar ? 'bg-rose-50/70 border-rose-200' : 'bg-emerald-50/60 border-emerald-200' }}">
+                    <span class="text-[10px] font-bold uppercase tracking-wider block mb-1 {{ $hasPendingUdhar ? 'text-rose-700' : 'text-emerald-700' }}">
+                        Pending Udhar (Payable)
+                    </span>
+                    <div class="text-2xl font-black {{ $hasPendingUdhar ? 'text-rose-700' : 'text-emerald-700' }}">
+                        {{ format_currency($allTimeStats['pending_udhar']) }}
+                    </div>
+                    <span class="text-[10px] mt-1 block {{ $hasPendingUdhar ? 'text-rose-600' : 'text-emerald-600' }}">
+                        @if($filter !== 'all_time')
+                            {{ $periodLabel }}: {{ format_currency($filteredStats['pending_udhar']) }}
+                        @else
+                            All-time remaining balance
+                        @endif
+                    </span>
+                </div>
+
+                {{-- Total Bill Amount --}}
+                <div class="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-xs">
+                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Total Bill ({{ $periodLabel }})</span>
+                    <div class="text-2xl font-black text-slate-900">{{ format_currency($filteredStats['total_bill']) }}</div>
+                    <span class="text-[10px] text-slate-400 mt-1 block">All-time bill: {{ format_currency($allTimeStats['total_bill']) }}</span>
+                </div>
+
+                {{-- Total Paid Amount --}}
+                <div class="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-xs">
+                    <span class="text-[10px] font-bold text-emerald-600 uppercase tracking-wider block mb-1">Total Paid ({{ $periodLabel }})</span>
+                    <div class="text-2xl font-black text-emerald-700">{{ format_currency($filteredStats['total_paid']) }}</div>
+                    <span class="text-[10px] text-emerald-600/80 mt-1 block">Udhar returned: {{ format_currency($allTimeStats['udhar_returned']) }}</span>
+                </div>
+
+                {{-- Total Orders --}}
                 <div class="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-xs">
                     <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Total Orders</span>
-                    <div class="text-2xl font-black text-slate-900">{{ $user->orders->count() }}</div>
-                    <span class="text-[10px] text-slate-400 mt-1 block">Lifetime store purchases</span>
-                </div>
-
-                <div class="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-xs">
-                    <span class="text-[10px] font-bold text-emerald-600 uppercase tracking-wider block mb-1">Total Spent</span>
-                    <div class="text-2xl font-black text-emerald-700">{{ format_currency($totalSpent) }}</div>
-                    <span class="text-[10px] text-emerald-600/80 mt-1 block">Verified order payments</span>
-                </div>
-
-                <div class="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-xs">
-                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Average Order Value</span>
-                    <div class="text-2xl font-black text-slate-900">
-                        {{ $user->orders->count() > 0 ? format_currency($totalSpent / max(1, $user->orders->where('payment_status', 'verified')->count())) : 'RM 0.00' }}
-                    </div>
-                    <span class="text-[10px] text-slate-400 mt-1 block">Per verified purchase</span>
+                    <div class="text-2xl font-black text-slate-900">{{ $filteredStats['orders_count'] }}</div>
+                    <span class="text-[10px] text-slate-400 mt-1 block">All-time valid orders: {{ $allTimeStats['orders_count'] }}</span>
                 </div>
             </div>
 
@@ -188,11 +344,11 @@
             <div class="bg-white rounded-2xl shadow-xs border border-slate-200/90 overflow-hidden">
                 <div class="p-5 border-b border-slate-100 flex items-center justify-between">
                     <div>
-                        <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Purchase History</h3>
-                        <p class="text-[11px] text-slate-400">Complete log of orders placed by this customer</p>
+                        <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Purchase &amp; Udhar History</h3>
+                        <p class="text-[11px] text-slate-400">POS &amp; online orders with Total Bill, Paid Amount, and Pending Udhar per order</p>
                     </div>
                     <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
-                        {{ $user->orders->count() }} Orders
+                        {{ $orders->count() }} Orders
                     </span>
                 </div>
 
@@ -200,36 +356,60 @@
                     <table class="w-full text-left text-xs text-slate-600">
                         <thead class="bg-slate-50/80 uppercase text-[10px] text-slate-500 font-bold tracking-wider border-b border-slate-200/80">
                             <tr>
-                                <th class="px-5 py-3">Order Number</th>
-                                <th class="px-5 py-3">Date</th>
-                                <th class="px-5 py-3">Items</th>
-                                <th class="px-5 py-3">Total Amount</th>
-                                <th class="px-5 py-3">Payment</th>
-                                <th class="px-5 py-3">Fulfillment</th>
-                                <th class="px-5 py-3 text-right">Action</th>
+                                <th class="px-4 py-3">Order #</th>
+                                <th class="px-4 py-3">Date</th>
+                                <th class="px-4 py-3">Items</th>
+                                <th class="px-4 py-3 text-right">Total Bill Amount</th>
+                                <th class="px-4 py-3 text-right">Paid Amount</th>
+                                <th class="px-4 py-3 text-right">Pending Amount</th>
+                                <th class="px-4 py-3">Payment</th>
+                                <th class="px-4 py-3 text-right">Action</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            @forelse($user->orders as $o)
+                            @forelse($orders as $o)
+                                @php
+                                    $billAmount = (float) $o->grand_total;
+                                    $paidAmount = (float) $o->advance_amount;
+                                    $pendingAmount = (float) $o->balance_amount;
+                                @endphp
                                 <tr class="hover:bg-slate-50/60 transition">
-                                    <td class="px-5 py-3.5 font-mono font-bold text-sky-600">
+                                    <td class="px-4 py-3.5 font-mono font-bold text-sky-600 whitespace-nowrap">
                                         <a href="{{ route('admin.orders.show', $o) }}" class="hover:underline">
                                             {{ $o->order_number }}
                                         </a>
+                                        @if($o->delivery_zone === 'pos_counter')
+                                            <span class="ml-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200">POS</span>
+                                        @endif
                                     </td>
-                                    <td class="px-5 py-3.5 text-slate-500">
+                                    <td class="px-4 py-3.5 text-slate-500 whitespace-nowrap">
                                         {{ $o->created_at->format('M d, Y') }}
+                                        <span class="block text-[10px] text-slate-400">{{ $o->created_at->format('h:i A') }}</span>
                                     </td>
-                                    <td class="px-5 py-3.5 font-semibold text-slate-800">
+                                    <td class="px-4 py-3.5 font-semibold text-slate-800 whitespace-nowrap">
                                         {{ $o->items->sum('quantity') }} items
                                     </td>
-                                    <td class="px-5 py-3.5 font-black text-slate-900">
-                                        {{ format_currency($o->total_amount) }}
+                                    <td class="px-4 py-3.5 text-right font-black text-slate-900 whitespace-nowrap">
+                                        {{ format_currency($billAmount) }}
                                     </td>
-                                    <td class="px-5 py-3.5">
+                                    <td class="px-4 py-3.5 text-right font-bold text-emerald-700 whitespace-nowrap">
+                                        {{ format_currency($paidAmount) }}
+                                    </td>
+                                    <td class="px-4 py-3.5 text-right font-black whitespace-nowrap {{ $pendingAmount > 0 ? 'text-rose-600' : 'text-emerald-600' }}">
+                                        {{ format_currency($pendingAmount) }}
+                                    </td>
+                                    <td class="px-4 py-3.5 whitespace-nowrap">
                                         @if($o->payment_status === 'verified')
                                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                                Verified
+                                                Paid
+                                            </span>
+                                        @elseif($o->payment_status === 'partial')
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                                Partial Udhar
+                                            </span>
+                                        @elseif($o->payment_status === 'unpaid')
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                                Full Udhar
                                             </span>
                                         @elseif($o->payment_status === 'pending_verification')
                                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
@@ -241,12 +421,7 @@
                                             </span>
                                         @endif
                                     </td>
-                                    <td class="px-5 py-3.5">
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 capitalize">
-                                            {{ str_replace('_', ' ', $o->status ?? $o->order_status) }}
-                                        </span>
-                                    </td>
-                                    <td class="px-5 py-3.5 text-right">
+                                    <td class="px-4 py-3.5 text-right whitespace-nowrap">
                                         <a href="{{ route('admin.orders.show', $o) }}" class="px-2.5 py-1 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-slate-700 hover:text-sky-600 transition shadow-2xs">
                                             View
                                         </a>
@@ -254,8 +429,8 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="7" class="px-5 py-8 text-center text-slate-400">
-                                        <span>No purchase history recorded for this customer yet.</span>
+                                    <td colspan="8" class="px-5 py-12 text-center text-slate-400">
+                                        No orders recorded for this customer in the selected filter.
                                     </td>
                                 </tr>
                             @endforelse
@@ -263,6 +438,88 @@
                     </table>
                 </div>
             </div>
+
+            <!-- Udhar Repayment Ledger Table -->
+            <div class="bg-white rounded-2xl shadow-xs border border-slate-200/90 overflow-hidden">
+                <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Udhar Repayment History</h3>
+                        <p class="text-[11px] text-slate-400">Record of every udhar payment returned by this customer</p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        {{ $udharPayments->count() }} Payments
+                    </span>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs text-slate-600">
+                        <thead class="bg-slate-50/80 uppercase text-[10px] text-slate-500 font-bold tracking-wider border-b border-slate-200/80">
+                            <tr>
+                                <th class="px-4 py-3">Date</th>
+                                <th class="px-4 py-3 text-right">Amount Returned</th>
+                                <th class="px-4 py-3">Method</th>
+                                <th class="px-4 py-3">Balance Change</th>
+                                <th class="px-4 py-3">Applied Orders</th>
+                                <th class="px-4 py-3">Received By</th>
+                                <th class="px-4 py-3">Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @forelse($udharPayments as $p)
+                                <tr class="hover:bg-slate-50/60 transition">
+                                    <td class="px-4 py-3.5 font-semibold text-slate-800 whitespace-nowrap">
+                                        {{ $p->payment_date?->format('M d, Y') ?? $p->created_at->format('M d, Y') }}
+                                        <span class="block text-[10px] text-slate-400">{{ $p->created_at->format('h:i A') }}</span>
+                                    </td>
+                                    <td class="px-4 py-3.5 text-right font-black text-emerald-700 whitespace-nowrap">
+                                        + {{ format_currency($p->amount) }}
+                                    </td>
+                                    <td class="px-4 py-3.5 whitespace-nowrap">
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 uppercase">
+                                            {{ str_replace('_', ' ', $p->payment_method) }}
+                                        </span>
+                                    </td>
+                                    <td class="px-4 py-3.5 whitespace-nowrap text-[11px]">
+                                        <span class="text-slate-500">{{ format_currency($p->previous_pending) }}</span>
+                                        <span class="mx-1 text-slate-400">&rarr;</span>
+                                        <span class="font-black {{ (float) $p->remaining_pending > 0 ? 'text-rose-600' : 'text-emerald-600' }}">
+                                            {{ format_currency($p->remaining_pending) }}
+                                        </span>
+                                    </td>
+                                    <td class="px-4 py-3.5 text-[11px]">
+                                        @if(!empty($p->allocated_orders))
+                                            <div class="flex flex-wrap gap-1">
+                                                @foreach($p->allocated_orders as $alloc)
+                                                    <span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 font-mono text-[10px]">
+                                                        {{ $alloc['order_number'] ?? ('#' . ($alloc['order_id'] ?? '')) }}: {{ format_currency($alloc['applied'] ?? 0) }}
+                                                    </span>
+                                                @endforeach
+                                            </div>
+                                        @elseif($p->order)
+                                            <span class="font-mono text-sky-600 font-bold">{{ $p->order->order_number }}</span>
+                                        @else
+                                            <span class="text-slate-400">-</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-4 py-3.5 text-slate-700 font-semibold whitespace-nowrap">
+                                        {{ $p->receivedBy?->name ?? 'System' }}
+                                    </td>
+                                    <td class="px-4 py-3.5 text-slate-500 max-w-xs truncate">
+                                        {{ $p->notes ?: '-' }}
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="7" class="px-5 py-10 text-center text-slate-400">
+                                        No udhar repayments recorded yet.
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
         </div>
     </div>
 </div>

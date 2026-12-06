@@ -121,4 +121,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(CustomerAddress::class);
     }
+
+    public function udharPayments(): HasMany
+    {
+        return $this->hasMany(CustomerUdharPayment::class)->latest('payment_date')->latest('id');
+    }
 }
