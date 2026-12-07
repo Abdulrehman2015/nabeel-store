@@ -11,6 +11,17 @@ class Product extends Model
 {
     use HasFactory;
 
+    public function resolveRouteBinding($value, $field = null)
+    {
+        if ($field) {
+            return $this->where($field, $value)->first();
+        }
+
+        return is_numeric($value)
+            ? $this->where('id', $value)->first()
+            : $this->where('slug', $value)->first();
+    }
+
     protected $fillable = [
         'category_id',
         'brand_id',

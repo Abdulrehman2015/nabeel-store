@@ -14,17 +14,29 @@ class ProductController extends Controller
 
     public function show(string $slug)
     {
-        $query = Product::where('slug', $slug)->with(['category', 'brand', 'images']);
+        $isStaff = auth()->check() && auth()->user()->isStaff();
+        $decodedSlug = urldecode($slug);
 
-        if (!auth()->check() || !auth()->user()->isStaff()) {
+        $query = Product::where(function ($q) use ($slug, $decodedSlug) {
+            $q->where('slug', $slug);
+            if ($decodedSlug !== $slug) {
+                $q->orWhere('slug', $decodedSlug);
+            }
+        })->with(['category', 'brand', 'images']);
+
+        if (!$isStaff) {
             $query->where('is_active', true);
         }
 
         $product = $query->first();
 
-        // Also check by ID in case a link used ID instead of slug
+        // Also check by ID in case a link used ID instead of slug (or slug was empty)
         if (!$product && is_numeric($slug)) {
-            $product = Product::with(['category', 'brand', 'images'])->find($slug);
+            $idQuery = Product::with(['category', 'brand', 'images'])->where('id', (int) $slug);
+            if (!$isStaff) {
+                $idQuery->where('is_active', true);
+            }
+            $product = $idQuery->first();
         }
 
         if (!$product) {
@@ -47,7 +59,7 @@ class ProductController extends Controller
         if ($product->category) {
             $breadcrumbs[$product->category->name] = route('category.show', $product->category->slug);
         }
-        $breadcrumbs[$product->name] = route('product.show', $product->slug);
+        $breadcrumbs[$product->name] = route('product.show', $product->slug ?: $product->id);
         $breadcrumbsJsonLd = $this->seoService->generateBreadcrumbsJsonLd($breadcrumbs);
         $productJsonLd = $this->seoService->generateProductJsonLd($product);
 

@@ -811,7 +811,7 @@
             get liveUrl() {
                 let base = @json(url('/product'));
                 let s = (this.slug || '').trim();
-                return s ? (base + '/' + s) : @json(route('product.show', $product->slug));
+                return s ? (base + '/' + s) : @json(route('product.show', $product->slug ?: $product->id));
             },
 
             get discountPercent() {

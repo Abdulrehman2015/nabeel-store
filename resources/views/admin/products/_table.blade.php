@@ -34,7 +34,7 @@
                                             </span>
                                         @endif
                                         <a 
-                                            href="{{ route('product.show', $product->slug) }}" 
+                                            href="{{ route('product.show', $product->slug ?: $product->id) }}" 
                                             target="_blank" 
                                             class="text-[10px] text-sky-600 hover:text-sky-800 hover:underline font-mono inline-flex items-center gap-0.5 shrink-0" 
                                             title="View product in storefront"
@@ -57,7 +57,7 @@
                         {{-- Category & Brand --}}
                         <td class="px-4 py-3.5">
                             <span class="font-bold text-slate-900 text-xs block truncate max-w-[160px]">
-                                {{ $product->category->name }}
+                                {{ $product->category?->name ?? 'Uncategorized' }}
                             </span>
                             @if($product->brand)
                                 <span class="text-[11px] text-slate-500 font-medium flex items-center gap-1 mt-0.5">
@@ -154,7 +154,7 @@
                         <td class="px-5 py-3.5 text-right whitespace-nowrap">
                             <div class="flex items-center justify-end gap-1.5">
                                 <a 
-                                    href="{{ route('product.show', $product->slug) }}" 
+                                    href="{{ route('product.show', $product->slug ?: $product->id) }}" 
                                     target="_blank" 
                                     class="p-1.5 bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 rounded-lg transition border border-slate-200/70" 
                                     title="View in Customer Storefront"

@@ -130,7 +130,7 @@ class SeoService
             'sku' => $product->sku,
             'offers' => [
                 '@type' => 'Offer',
-                'url' => route('product.show', $product->slug),
+                'url' => route('product.show', $product->slug ?: $product->id),
                 'priceCurrency' => setting('currency_code', 'MYR'),
                 'price' => number_format($product->current_price, 2, '.', ''),
                 'availability' => $product->in_stock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
